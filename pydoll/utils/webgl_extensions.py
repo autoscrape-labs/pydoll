@@ -585,6 +585,41 @@ WEBGL_EXTENSIONS: dict[str, WebGLExtensionSpec] = {
         'constants': {},
         'methods': [],
     },
+    # A draft extension at SOURCE_REVISION; Chrome registers it as a shipped one
+    # by 158.0.8127.36, where its IDL was read.
+    'WEBGL_shader_pixel_local_storage': {
+        'interface': 'WebGLShaderPixelLocalStorage',
+        'contexts': (2,),
+        'constants': {
+            'MAX_PIXEL_LOCAL_STORAGE_PLANES_WEBGL': 0x96E0,
+            'MAX_COMBINED_DRAW_BUFFERS_AND_PIXEL_LOCAL_STORAGE_PLANES_WEBGL': 0x96E1,
+            'PIXEL_LOCAL_STORAGE_ACTIVE_PLANES_WEBGL': 0x96E2,
+            'LOAD_OP_ZERO_WEBGL': 0x96E3,
+            'LOAD_OP_CLEAR_WEBGL': 0x96E4,
+            'LOAD_OP_LOAD_WEBGL': 0x96E5,
+            'STORE_OP_STORE_WEBGL': 0x96E6,
+            'PIXEL_LOCAL_INTERNAL_FORMAT_WEBGL': 0x96E7,
+            'PIXEL_LOCAL_TEXTURE_NAME_WEBGL': 0x96E8,
+            'PIXEL_LOCAL_TEXTURE_LEVEL_WEBGL': 0x96E9,
+            'PIXEL_LOCAL_TEXTURE_LAYER_WEBGL': 0x96EA,
+            'PIXEL_LOCAL_USAGE_WEBGL': 0x96EB,
+            'PIXEL_LOCAL_CLEAR_VALUE_FLOAT_WEBGL': 0x96EC,
+            'PIXEL_LOCAL_CLEAR_VALUE_INT_WEBGL': 0x96ED,
+            'PIXEL_LOCAL_CLEAR_VALUE_UNSIGNED_INT_WEBGL': 0x96EE,
+            'PIXEL_LOCAL_USAGE_ALWAYS_NONCOHERENT_BIT_WEBGL': 0x1,
+        },
+        'methods': [
+            ('isCoherent', 0),
+            ('framebufferTexturePixelLocalStorageWEBGL', 5),
+            ('framebufferPixelLocalClearValuefvWEBGL', 2),
+            ('framebufferPixelLocalClearValueivWEBGL', 2),
+            ('framebufferPixelLocalClearValueuivWEBGL', 2),
+            ('beginPixelLocalStorageWEBGL', 1),
+            ('endPixelLocalStorageWEBGL', 1),
+            ('pixelLocalStorageBarrierWEBGL', 0),
+            ('getFramebufferPixelLocalStorageParameterWEBGL', 2),
+        ],
+    },
     'WEBGL_stencil_texturing': {
         'interface': 'WebGLStencilTexturing',
         'contexts': (2,),
@@ -675,6 +710,7 @@ WEBGL2_ORDER: list[str] = [
     'WEBGL_polygon_mode',
     'WEBGL_provoking_vertex',
     'WEBGL_render_shared_exponent',
+    'WEBGL_shader_pixel_local_storage',
     'WEBGL_stencil_texturing',
 ]
 
