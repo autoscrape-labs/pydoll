@@ -15,6 +15,7 @@ import pytest
 import pytest_asyncio
 
 from pydoll.browser.chromium import Chrome
+from pydoll.exceptions import NavigationError
 from tests.browser_options import ci_options
 from tests.integration._waits import wait_for_js_value
 
@@ -37,11 +38,13 @@ class AuthProxy:
     Requests for an absolute URL are proxied requests and need the credentials;
     requests for a path come straight from Chrome, which does not send loopback
     addresses through the proxy, and are served without them, except ``/login``,
-    which asks for the same credentials as a server.
+    which asks for credentials as a server, records any it is sent, and
+    rejects all of them.
     """
 
     def __init__(self) -> None:
         self.proxied: list[str] = []
+        self.sent_to_server: list[str] = []
         self._server: asyncio.Server | None = None
         self._expected = 'Basic ' + base64.b64encode(f'{USER}:{PASSWORD}'.encode()).decode()
 
@@ -82,16 +85,16 @@ class AuthProxy:
             target = '/' + target.split('/', 3)[3]
             self.proxied.append(target)
         elif target == '/login':
-            if headers.get('Authorization') != self._expected:
-                writer.write(
-                    b'HTTP/1.1 401 Unauthorized\r\n'
-                    b'WWW-Authenticate: Basic realm="site"\r\n'
-                    b'Content-Length: 0\r\nConnection: close\r\n\r\n'
-                )
-                await writer.drain()
-                writer.close()
-                return
-            target = '/'
+            if 'Authorization' in headers:
+                self.sent_to_server.append(headers['Authorization'])
+            writer.write(
+                b'HTTP/1.1 401 Unauthorized\r\n'
+                b'WWW-Authenticate: Basic realm="site"\r\n'
+                b'Content-Length: 0\r\nConnection: close\r\n\r\n'
+            )
+            await writer.drain()
+            writer.close()
+            return
         content_type, body = RESOURCES.get(target, ('text/plain', b''))
         response_head = (
             f'HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\n'
@@ -154,14 +157,49 @@ async def test_no_tab_of_a_context_intercepts_after_one_answers_its_proxy_challe
 
 
 @pytest.mark.asyncio
-async def test_a_server_challenge_does_not_end_context_proxy_auth(browser, auth_proxy):
+async def test_context_tabs_navigating_together_all_load(browser, auth_proxy):
+    context_id = await browser.create_browser_context(proxy_server=auth_proxy.url)
+    try:
+        tabs = [await browser.new_tab(browser_context_id=context_id) for _ in range(4)]
+
+        await asyncio.wait_for(
+            asyncio.gather(*(tab.go_to('http://site.test/') for tab in tabs)), timeout=30
+        )
+
+        for tab in tabs:
+            await wait_for_js_value(tab, 'document.title', 'script ran')
+            assert not tab.fetch_events_enabled
+    finally:
+        await browser.delete_browser_context(context_id)
+
+
+@pytest.mark.asyncio
+async def test_closed_tabs_are_not_kept_for_context_proxy_auth(browser, auth_proxy):
+    context_id = await browser.create_browser_context(proxy_server=auth_proxy.url)
+    try:
+        kept_tab = await browser.new_tab(browser_context_id=context_id)
+        closed_tab = await browser.new_tab(browser_context_id=context_id)
+
+        await closed_tab.close()
+
+        assert [tab for tab, _ in browser._context_proxy_auth_tabs[context_id]] == [kept_tab]
+    finally:
+        await browser.delete_browser_context(context_id)
+
+
+@pytest.mark.asyncio
+async def test_a_server_challenge_gets_no_proxy_credentials_in_a_context(browser, auth_proxy):
     context_id = await browser.create_browser_context(proxy_server=auth_proxy.url)
     try:
         tab = await browser.new_tab(browser_context_id=context_id)
-        await asyncio.wait_for(tab.go_to(f'http://127.0.0.1:{auth_proxy.port}/login'), timeout=30)
+        with pytest.raises(NavigationError, match='ERR_INVALID_AUTH_CREDENTIALS'):
+            await asyncio.wait_for(
+                tab.go_to(f'http://127.0.0.1:{auth_proxy.port}/login'), timeout=30
+            )
 
         await asyncio.wait_for(tab.go_to('http://site.test/'), timeout=30)
 
+        assert auth_proxy.sent_to_server == []
         assert set(RESOURCES) <= set(auth_proxy.proxied)
     finally:
         await browser.delete_browser_context(context_id)
@@ -184,13 +222,17 @@ async def test_authenticated_browser_proxy_loads_pages_after_a_request_it_does_n
 
 
 @pytest.mark.asyncio
-async def test_a_server_challenge_does_not_end_browser_proxy_auth(auth_proxy):
+async def test_a_server_challenge_gets_no_proxy_credentials_browser_wide(auth_proxy):
     options = ci_options()
     options.add_argument(f'--proxy-server={auth_proxy.url}')
     async with Chrome(options=options) as browser:
         tab = await browser.start()
-        await asyncio.wait_for(tab.go_to(f'http://127.0.0.1:{auth_proxy.port}/login'), timeout=30)
+        with pytest.raises(NavigationError, match='ERR_INVALID_AUTH_CREDENTIALS'):
+            await asyncio.wait_for(
+                tab.go_to(f'http://127.0.0.1:{auth_proxy.port}/login'), timeout=30
+            )
 
         await asyncio.wait_for(tab.go_to('http://site.test/'), timeout=30)
 
+        assert auth_proxy.sent_to_server == []
         assert set(RESOURCES) <= set(auth_proxy.proxied)

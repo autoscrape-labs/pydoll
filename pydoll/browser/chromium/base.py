@@ -521,6 +521,8 @@ class Browser(ABC):  # noqa: PLR0904
         """Drop the Tab of a target that is gone and close its connection."""
         tab = self._tabs_opened.pop(target_id, None)
         if tab is not None:
+            context_tabs = self._context_proxy_auth_tabs.get(tab.browser_context_id or '', [])
+            context_tabs[:] = [entry for entry in context_tabs if entry[0] is not tab]
             await tab._connection_handler.close()
 
     async def get_tab_by_target(self, target: TargetInfo) -> Tab:
@@ -891,10 +893,19 @@ class Browser(ABC):  # noqa: PLR0904
     ):
         """Internal callback for proxy authentication.
 
-        The first proxy challenge answered disables Fetch and removes the proxy
-        callbacks, whose IDs are in ``callback_ids``.
+        Server challenges get the browser's default handling, so the proxy
+        credentials only go to the proxy. The first proxy challenge answered
+        disables Fetch and removes the proxy callbacks, whose IDs are in
+        ``callback_ids``.
         """
         request_id = event['params']['requestId']
+        if event['params']['authChallenge'].get('source') == AuthChallengeSource.SERVER:
+            logger.debug('[Fetch] AUTH_REQUIRED from a server -> default: id=%s', request_id)
+            return await self._execute_command(
+                FetchCommands.continue_request_with_auth(
+                    request_id, auth_challenge_response=AuthChallengeResponseType.DEFAULT
+                )
+            )
         logger.debug(
             '[Fetch] AUTH_REQUIRED -> provide credentials: id=%s, user_set=%s',
             request_id,
@@ -908,8 +919,6 @@ class Browser(ABC):  # noqa: PLR0904
                 proxy_password=proxy_password,
             )
         )
-        if event['params']['authChallenge'].get('source') == AuthChallengeSource.SERVER:
-            return response
         if callback_ids:
             registered = callback_ids.copy()
             callback_ids.clear()
@@ -935,11 +944,20 @@ class Browser(ABC):  # noqa: PLR0904
     ):
         """Internal callback for proxy/server authentication at Tab level.
 
-        Once a tab answers a proxy challenge, Chrome sends the credentials up front
-        for every tab of the context, so the proxy auth handling of all its tabs
-        stops and tabs opened in it afterwards get none.
+        Server challenges get the browser's default handling, so the proxy
+        credentials only go to the proxy. Once a tab answers a proxy challenge,
+        Chrome sends the credentials up front for every tab of the context, so the
+        proxy auth handling of all its tabs stops and tabs opened in it afterwards
+        get none. A tab whose Fetch cannot be disabled keeps its callbacks, so its
+        paused requests are still continued.
         """
         request_id = event['params']['requestId']
+        if event['params']['authChallenge'].get('source') == AuthChallengeSource.SERVER:
+            logger.debug('[Tab Fetch] AUTH_REQUIRED from a server -> default: id=%s', request_id)
+            return await tab.continue_with_auth(
+                request_id=request_id,
+                auth_challenge_response=AuthChallengeResponseType.DEFAULT,
+            )
         logger.debug(
             '[Tab Fetch] AUTH_REQUIRED -> provide credentials: id=%s, user_set=%s',
             request_id,
@@ -951,15 +969,13 @@ class Browser(ABC):  # noqa: PLR0904
             proxy_username=proxy_username,
             proxy_password=proxy_password,
         )
-        if event['params']['authChallenge'].get('source') == AuthChallengeSource.SERVER:
-            return response
         if self._context_proxy_auth.pop(browser_context_id, None) is None:
             return response
         for context_tab, callback_ids in self._context_proxy_auth_tabs.pop(browser_context_id, []):
-            if context_tab.target_id not in self._tabs_opened:
-                continue
-            with suppress(PydollException):
+            try:
                 await context_tab.disable_fetch_events()
+            except PydollException:
+                continue
             for callback_id in callback_ids:
                 await context_tab.remove_callback(callback_id)
         return response
