@@ -724,8 +724,15 @@ EXTENSION_METHOD_RETURNS: dict[str, object] = {
     'getQueryObjectEXT': None,
     'getSupportedProfiles': [],
     'getTranslatedShaderSource': '',
+    'isCoherent': True,
+    'getFramebufferPixelLocalStorageParameterWEBGL': None,
 }
-"""What a method of a constructed extension object returns; anything else returns undefined."""
+"""What a method of a constructed extension object returns; anything else returns undefined.
+
+The pixel local storage answers are Chrome 158's on SwiftShader: a coherent
+implementation, and null for any framebuffer query while the default framebuffer
+is bound, which is how a page starts.
+"""
 
 EXTENSION_PARAMETER_DEFAULTS: dict[str, dict[int, object]] = {
     'EXT_texture_filter_anisotropic': {0x84FF: 16},
@@ -742,6 +749,7 @@ EXTENSION_PARAMETER_DEFAULTS: dict[str, dict[int, object]] = {
     'EXT_depth_clamp': {0x864F: False},
     'EXT_polygon_offset_clamp': {0x8E1B: 0},
     'WEBGL_provoking_vertex': {0x8E4F: 0x8E4E},
+    'WEBGL_shader_pixel_local_storage': {0x96E0: 8, 0x96E1: 8, 0x96E2: 0},
 }
 """getParameter answers an extension unlocks once enabled, keyed by pname.
 
@@ -752,6 +760,8 @@ timestamp and no disjoint event, four multiview views, eight clip and cull
 distances, one dual-source draw buffer, fill polygon mode with offset line
 off, lower-left clip origin with negative-one-to-one depth, depth clamp off and
 a zero offset clamp. The provoking vertex is the LAST_VERTEX_CONVENTION
-initial value the extension specification gives. Before the extension is
+initial value the extension specification gives. The pixel local storage
+limits were measured on Chrome 158 (ANGLE on SwiftShader, 2026-11-29): eight
+planes, eight combined with draw buffers, none active. Before the extension is
 enabled the real context answers, which is INVALID_ENUM like real Chrome.
 """
