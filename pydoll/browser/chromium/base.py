@@ -885,8 +885,13 @@ class Browser(ABC):  # noqa: PLR0904
         event: RequestPausedEvent,
         proxy_username: str | None,
         proxy_password: str | None,
+        callback_ids: list[int],
     ):
-        """Internal callback for proxy authentication."""
+        """Internal callback for proxy authentication.
+
+        The first challenge answered disables Fetch and removes the proxy callbacks,
+        whose IDs are in ``callback_ids``.
+        """
         request_id = event['params']['requestId']
         logger.debug(
             '[Fetch] AUTH_REQUIRED -> provide credentials: id=%s, user_set=%s',
@@ -901,7 +906,12 @@ class Browser(ABC):  # noqa: PLR0904
                 proxy_password=proxy_password,
             )
         )
-        await self.disable_fetch_events()
+        if callback_ids:
+            registered = callback_ids.copy()
+            callback_ids.clear()
+            await self.disable_fetch_events()
+            for callback_id in registered:
+                await self.remove_callback(callback_id)
         return response
 
     @staticmethod
@@ -911,14 +921,22 @@ class Browser(ABC):  # noqa: PLR0904
         logger.debug('[Tab Fetch] REQUEST_PAUSED -> continue: id=%s', request_id)
         return await tab.continue_request(request_id)
 
-    @staticmethod
     async def _tab_continue_request_with_auth_callback(
+        self,
         event: RequestPausedEvent,
         tab: Tab,
+        browser_context_id: str,
         proxy_username: str | None,
         proxy_password: str | None,
+        callback_ids: list[int],
     ):
-        """Internal callback for proxy/server authentication at Tab level."""
+        """Internal callback for proxy/server authentication at Tab level.
+
+        The first challenge answered disables Fetch on the tab and removes the proxy
+        callbacks, whose IDs are in ``callback_ids``. Chrome then sends the
+        credentials up front for every tab of the context, so the tabs opened in it
+        afterwards need no proxy auth handling.
+        """
         request_id = event['params']['requestId']
         logger.debug(
             '[Tab Fetch] AUTH_REQUIRED -> provide credentials: id=%s, user_set=%s',
@@ -931,7 +949,13 @@ class Browser(ABC):  # noqa: PLR0904
             proxy_username=proxy_username,
             proxy_password=proxy_password,
         )
-        await tab.disable_fetch_events()
+        if callback_ids:
+            registered = callback_ids.copy()
+            callback_ids.clear()
+            self._context_proxy_auth.pop(browser_context_id, None)
+            await tab.disable_fetch_events()
+            for callback_id in registered:
+                await tab.remove_callback(callback_id)
         return response
 
     async def _setup_context_proxy_auth_for_tab(
@@ -949,25 +973,29 @@ class Browser(ABC):  # noqa: PLR0904
             browser_context_id,
             bool(username),
         )
+        # Fetch pauses every request until it is continued, so the callbacks stay
+        # registered until a challenge is answered.
+        callback_ids: list[int] = []
+        callback_ids.append(
+            await tab.on(
+                FetchEvent.REQUEST_PAUSED,
+                partial(self._tab_continue_request_callback, tab=tab),
+            )
+        )
+        callback_ids.append(
+            await tab.on(
+                FetchEvent.AUTH_REQUIRED,
+                partial(
+                    self._tab_continue_request_with_auth_callback,
+                    tab=tab,
+                    browser_context_id=browser_context_id,
+                    proxy_username=username,
+                    proxy_password=password,
+                    callback_ids=callback_ids,
+                ),
+            )
+        )
         await tab.enable_fetch_events(handle_auth=True)
-        await tab.on(
-            FetchEvent.REQUEST_PAUSED,
-            partial(
-                self._tab_continue_request_callback,
-                tab=tab,
-            ),
-            temporary=True,
-        )
-        await tab.on(
-            FetchEvent.AUTH_REQUIRED,
-            partial(
-                self._tab_continue_request_with_auth_callback,
-                tab=tab,
-                proxy_username=username,
-                proxy_password=password,
-            ),
-            temporary=True,
-        )
 
     async def _apply_user_agent_override(self, tab: Tab) -> None:
         """Apply consistent User-Agent override to a tab if --user-agent= is set.
@@ -1181,21 +1209,24 @@ class Browser(ABC):  # noqa: PLR0904
             'Configuring proxy authentication: credentials provided=%s',
             bool(proxy_credentials[0] or proxy_credentials[1]),
         )
+        # Fetch pauses every request until it is continued, Chrome's own requests
+        # included, so the callbacks stay registered until a challenge is answered.
+        callback_ids: list[int] = []
+        callback_ids.append(
+            await self.on(FetchEvent.REQUEST_PAUSED, self._continue_request_callback)
+        )
+        callback_ids.append(
+            await self.on(
+                FetchEvent.AUTH_REQUIRED,
+                partial(
+                    self._continue_request_with_auth_callback,
+                    proxy_username=proxy_credentials[0],
+                    proxy_password=proxy_credentials[1],
+                    callback_ids=callback_ids,
+                ),
+            )
+        )
         await self.enable_fetch_events(handle_auth_requests=True)
-        await self.on(
-            FetchEvent.REQUEST_PAUSED,
-            self._continue_request_callback,
-            temporary=True,
-        )
-        await self.on(
-            FetchEvent.AUTH_REQUIRED,
-            partial(
-                self._continue_request_with_auth_callback,
-                proxy_username=proxy_credentials[0],
-                proxy_password=proxy_credentials[1],
-            ),
-            temporary=True,
-        )
 
     @staticmethod
     def _is_valid_tab(target: TargetInfo) -> bool:
