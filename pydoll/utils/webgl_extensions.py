@@ -585,6 +585,41 @@ WEBGL_EXTENSIONS: dict[str, WebGLExtensionSpec] = {
         'constants': {},
         'methods': [],
     },
+    # A draft extension at SOURCE_REVISION; Chrome registers it as a shipped one
+    # by 158.0.8127.36, where its IDL was read.
+    'WEBGL_shader_pixel_local_storage': {
+        'interface': 'WebGLShaderPixelLocalStorage',
+        'contexts': (2,),
+        'constants': {
+            'MAX_PIXEL_LOCAL_STORAGE_PLANES_WEBGL': 0x96E0,
+            'MAX_COMBINED_DRAW_BUFFERS_AND_PIXEL_LOCAL_STORAGE_PLANES_WEBGL': 0x96E1,
+            'PIXEL_LOCAL_STORAGE_ACTIVE_PLANES_WEBGL': 0x96E2,
+            'LOAD_OP_ZERO_WEBGL': 0x96E3,
+            'LOAD_OP_CLEAR_WEBGL': 0x96E4,
+            'LOAD_OP_LOAD_WEBGL': 0x96E5,
+            'STORE_OP_STORE_WEBGL': 0x96E6,
+            'PIXEL_LOCAL_INTERNAL_FORMAT_WEBGL': 0x96E7,
+            'PIXEL_LOCAL_TEXTURE_NAME_WEBGL': 0x96E8,
+            'PIXEL_LOCAL_TEXTURE_LEVEL_WEBGL': 0x96E9,
+            'PIXEL_LOCAL_TEXTURE_LAYER_WEBGL': 0x96EA,
+            'PIXEL_LOCAL_USAGE_WEBGL': 0x96EB,
+            'PIXEL_LOCAL_CLEAR_VALUE_FLOAT_WEBGL': 0x96EC,
+            'PIXEL_LOCAL_CLEAR_VALUE_INT_WEBGL': 0x96ED,
+            'PIXEL_LOCAL_CLEAR_VALUE_UNSIGNED_INT_WEBGL': 0x96EE,
+            'PIXEL_LOCAL_USAGE_ALWAYS_NONCOHERENT_BIT_WEBGL': 0x1,
+        },
+        'methods': [
+            ('isCoherent', 0),
+            ('framebufferTexturePixelLocalStorageWEBGL', 5),
+            ('framebufferPixelLocalClearValuefvWEBGL', 2),
+            ('framebufferPixelLocalClearValueivWEBGL', 2),
+            ('framebufferPixelLocalClearValueuivWEBGL', 2),
+            ('beginPixelLocalStorageWEBGL', 1),
+            ('endPixelLocalStorageWEBGL', 1),
+            ('pixelLocalStorageBarrierWEBGL', 0),
+            ('getFramebufferPixelLocalStorageParameterWEBGL', 2),
+        ],
+    },
     'WEBGL_stencil_texturing': {
         'interface': 'WebGLStencilTexturing',
         'contexts': (2,),
@@ -675,6 +710,7 @@ WEBGL2_ORDER: list[str] = [
     'WEBGL_polygon_mode',
     'WEBGL_provoking_vertex',
     'WEBGL_render_shared_exponent',
+    'WEBGL_shader_pixel_local_storage',
     'WEBGL_stencil_texturing',
 ]
 
@@ -688,8 +724,15 @@ EXTENSION_METHOD_RETURNS: dict[str, object] = {
     'getQueryObjectEXT': None,
     'getSupportedProfiles': [],
     'getTranslatedShaderSource': '',
+    'isCoherent': True,
+    'getFramebufferPixelLocalStorageParameterWEBGL': None,
 }
-"""What a method of a constructed extension object returns; anything else returns undefined."""
+"""What a method of a constructed extension object returns; anything else returns undefined.
+
+The pixel local storage answers are Chrome 158's on SwiftShader: a coherent
+implementation, and null for any framebuffer query while the default framebuffer
+is bound, which is how a page starts.
+"""
 
 EXTENSION_PARAMETER_DEFAULTS: dict[str, dict[int, object]] = {
     'EXT_texture_filter_anisotropic': {0x84FF: 16},
@@ -706,6 +749,7 @@ EXTENSION_PARAMETER_DEFAULTS: dict[str, dict[int, object]] = {
     'EXT_depth_clamp': {0x864F: False},
     'EXT_polygon_offset_clamp': {0x8E1B: 0},
     'WEBGL_provoking_vertex': {0x8E4F: 0x8E4E},
+    'WEBGL_shader_pixel_local_storage': {0x96E0: 8, 0x96E1: 8, 0x96E2: 0},
 }
 """getParameter answers an extension unlocks once enabled, keyed by pname.
 
@@ -716,6 +760,8 @@ timestamp and no disjoint event, four multiview views, eight clip and cull
 distances, one dual-source draw buffer, fill polygon mode with offset line
 off, lower-left clip origin with negative-one-to-one depth, depth clamp off and
 a zero offset clamp. The provoking vertex is the LAST_VERTEX_CONVENTION
-initial value the extension specification gives. Before the extension is
+initial value the extension specification gives. The pixel local storage
+limits were measured on Chrome 158 (ANGLE on SwiftShader, 2026-11-29): eight
+planes, eight combined with draw buffers, none active. Before the extension is
 enabled the real context answers, which is INVALID_ENUM like real Chrome.
 """
