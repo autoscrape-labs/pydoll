@@ -896,7 +896,8 @@ class Browser(ABC):  # noqa: PLR0904
         Server challenges get the browser's default handling, so the proxy
         credentials only go to the proxy. The first proxy challenge answered
         disables Fetch and removes the proxy callbacks, whose IDs are in
-        ``callback_ids``.
+        ``callback_ids``. If Fetch cannot be disabled, they stay registered and
+        the next proxy challenge tries again.
         """
         request_id = event['params']['requestId']
         if event['params']['authChallenge'].get('source') == AuthChallengeSource.SERVER:
@@ -920,9 +921,9 @@ class Browser(ABC):  # noqa: PLR0904
             )
         )
         if callback_ids:
+            await self.disable_fetch_events()
             registered = callback_ids.copy()
             callback_ids.clear()
-            await self.disable_fetch_events()
             for callback_id in registered:
                 await self.remove_callback(callback_id)
         return response
