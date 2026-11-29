@@ -39,7 +39,7 @@ from pydoll.exceptions import (
 )
 from pydoll.protocol.browser.types import DownloadBehavior
 from pydoll.protocol.fetch.events import FetchEvent
-from pydoll.protocol.fetch.types import AuthChallengeResponseType
+from pydoll.protocol.fetch.types import AuthChallengeResponseType, AuthChallengeSource
 from pydoll.protocol.target.events import TargetEvent
 from pydoll.protocol.target.types import FilterEntry
 from pydoll.utils import PollInterval, find_free_port, is_port_free
@@ -63,7 +63,7 @@ if TYPE_CHECKING:
         GetWindowForTargetResponse,
     )
     from pydoll.protocol.browser.types import Bounds, PermissionType
-    from pydoll.protocol.fetch.events import RequestPausedEvent
+    from pydoll.protocol.fetch.events import AuthRequiredEvent, RequestPausedEvent
     from pydoll.protocol.fetch.types import HeaderEntry
     from pydoll.protocol.fingerprint.types import FingerprintConfig
     from pydoll.protocol.network.types import (
@@ -140,6 +140,7 @@ class Browser(ABC):  # noqa: PLR0904
         self._backup_preferences_dir = ''
         self._tabs_opened: dict[str, Tab] = {}
         self._context_proxy_auth: dict[str, tuple[str, str]] = {}
+        self._context_proxy_auth_tabs: dict[str, list[tuple[Tab, list[int]]]] = {}
         self._context_fingerprints: dict[str | None, 'FingerprintConfig'] = {}
         self._context_worker_callbacks: dict[str | None, int] = {}
         self._fingerprint_fetch_callback: int | None = None
@@ -416,6 +417,7 @@ class Browser(ABC):  # noqa: PLR0904
         """
         logger.info('Deleting browser context: %s', browser_context_id)
         self._context_proxy_auth.pop(browser_context_id, None)
+        self._context_proxy_auth_tabs.pop(browser_context_id, None)
         self._context_fingerprints.pop(browser_context_id, None)
         worker_callback_id = self._context_worker_callbacks.pop(browser_context_id, None)
         if worker_callback_id is not None:
@@ -882,15 +884,15 @@ class Browser(ABC):  # noqa: PLR0904
 
     async def _continue_request_with_auth_callback(
         self,
-        event: RequestPausedEvent,
+        event: AuthRequiredEvent,
         proxy_username: str | None,
         proxy_password: str | None,
         callback_ids: list[int],
     ):
         """Internal callback for proxy authentication.
 
-        The first challenge answered disables Fetch and removes the proxy callbacks,
-        whose IDs are in ``callback_ids``.
+        The first proxy challenge answered disables Fetch and removes the proxy
+        callbacks, whose IDs are in ``callback_ids``.
         """
         request_id = event['params']['requestId']
         logger.debug(
@@ -906,6 +908,8 @@ class Browser(ABC):  # noqa: PLR0904
                 proxy_password=proxy_password,
             )
         )
+        if event['params']['authChallenge'].get('source') == AuthChallengeSource.SERVER:
+            return response
         if callback_ids:
             registered = callback_ids.copy()
             callback_ids.clear()
@@ -923,19 +927,17 @@ class Browser(ABC):  # noqa: PLR0904
 
     async def _tab_continue_request_with_auth_callback(
         self,
-        event: RequestPausedEvent,
+        event: AuthRequiredEvent,
         tab: Tab,
         browser_context_id: str,
         proxy_username: str | None,
         proxy_password: str | None,
-        callback_ids: list[int],
     ):
         """Internal callback for proxy/server authentication at Tab level.
 
-        The first challenge answered disables Fetch on the tab and removes the proxy
-        callbacks, whose IDs are in ``callback_ids``. Chrome then sends the
-        credentials up front for every tab of the context, so the tabs opened in it
-        afterwards need no proxy auth handling.
+        Once a tab answers a proxy challenge, Chrome sends the credentials up front
+        for every tab of the context, so the proxy auth handling of all its tabs
+        stops and tabs opened in it afterwards get none.
         """
         request_id = event['params']['requestId']
         logger.debug(
@@ -949,13 +951,17 @@ class Browser(ABC):  # noqa: PLR0904
             proxy_username=proxy_username,
             proxy_password=proxy_password,
         )
-        if callback_ids:
-            registered = callback_ids.copy()
-            callback_ids.clear()
-            self._context_proxy_auth.pop(browser_context_id, None)
-            await tab.disable_fetch_events()
-            for callback_id in registered:
-                await tab.remove_callback(callback_id)
+        if event['params']['authChallenge'].get('source') == AuthChallengeSource.SERVER:
+            return response
+        if self._context_proxy_auth.pop(browser_context_id, None) is None:
+            return response
+        for context_tab, callback_ids in self._context_proxy_auth_tabs.pop(browser_context_id, []):
+            if context_tab.target_id not in self._tabs_opened:
+                continue
+            with suppress(PydollException):
+                await context_tab.disable_fetch_events()
+            for callback_id in callback_ids:
+                await context_tab.remove_callback(callback_id)
         return response
 
     async def _setup_context_proxy_auth_for_tab(
@@ -974,15 +980,12 @@ class Browser(ABC):  # noqa: PLR0904
             bool(username),
         )
         # Fetch pauses every request until it is continued, so the callbacks stay
-        # registered until a challenge is answered.
-        callback_ids: list[int] = []
-        callback_ids.append(
+        # registered until a tab of the context answers a proxy challenge.
+        callback_ids = [
             await tab.on(
                 FetchEvent.REQUEST_PAUSED,
                 partial(self._tab_continue_request_callback, tab=tab),
-            )
-        )
-        callback_ids.append(
+            ),
             await tab.on(
                 FetchEvent.AUTH_REQUIRED,
                 partial(
@@ -991,10 +994,10 @@ class Browser(ABC):  # noqa: PLR0904
                     browser_context_id=browser_context_id,
                     proxy_username=username,
                     proxy_password=password,
-                    callback_ids=callback_ids,
                 ),
-            )
-        )
+            ),
+        ]
+        self._context_proxy_auth_tabs.setdefault(browser_context_id, []).append((tab, callback_ids))
         await tab.enable_fetch_events(handle_auth=True)
 
     async def _apply_user_agent_override(self, tab: Tab) -> None:

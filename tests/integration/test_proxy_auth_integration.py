@@ -16,6 +16,7 @@ import pytest_asyncio
 
 from pydoll.browser.chromium import Chrome
 from tests.browser_options import ci_options
+from tests.integration._waits import wait_for_js_value
 
 USER, PASSWORD = 'user', 'secret'
 PAGE = (
@@ -35,7 +36,8 @@ class AuthProxy:
 
     Requests for an absolute URL are proxied requests and need the credentials;
     requests for a path come straight from Chrome, which does not send loopback
-    addresses through the proxy, and are served without them.
+    addresses through the proxy, and are served without them, except ``/login``,
+    which asks for the same credentials as a server.
     """
 
     def __init__(self) -> None:
@@ -79,6 +81,17 @@ class AuthProxy:
                 return
             target = '/' + target.split('/', 3)[3]
             self.proxied.append(target)
+        elif target == '/login':
+            if headers.get('Authorization') != self._expected:
+                writer.write(
+                    b'HTTP/1.1 401 Unauthorized\r\n'
+                    b'WWW-Authenticate: Basic realm="site"\r\n'
+                    b'Content-Length: 0\r\nConnection: close\r\n\r\n'
+                )
+                await writer.drain()
+                writer.close()
+                return
+            target = '/'
         content_type, body = RESOURCES.get(target, ('text/plain', b''))
         response_head = (
             f'HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\n'
@@ -112,26 +125,43 @@ async def test_every_tab_of_a_context_with_an_authenticated_proxy_loads(browser,
             await asyncio.wait_for(tab.go_to('http://site.test/'), timeout=30)
 
             assert set(RESOURCES) <= set(auth_proxy.proxied)
-            assert await tab.title() == 'script ran'
+            await wait_for_js_value(tab, 'document.title', 'script ran')
     finally:
         await browser.delete_browser_context(context_id)
 
 
 @pytest.mark.asyncio
-async def test_tabs_opened_after_a_context_answers_its_proxy_challenge_do_not_intercept(
+async def test_no_tab_of_a_context_intercepts_after_one_answers_its_proxy_challenge(
     browser, auth_proxy
 ):
     context_id = await browser.create_browser_context(proxy_server=auth_proxy.url)
     try:
         first_tab = await browser.new_tab(browser_context_id=context_id)
+        sibling_tab = await browser.new_tab(browser_context_id=context_id)
         await asyncio.wait_for(first_tab.go_to('http://site.test/'), timeout=30)
 
         later_tab = await browser.new_tab(browser_context_id=context_id)
-        auth_proxy.proxied.clear()
-        await asyncio.wait_for(later_tab.go_to('http://site.test/'), timeout=30)
+        for tab in (sibling_tab, later_tab):
+            auth_proxy.proxied.clear()
+            await asyncio.wait_for(tab.go_to('http://site.test/'), timeout=30)
+            assert set(RESOURCES) <= set(auth_proxy.proxied)
 
         assert not first_tab.fetch_events_enabled
+        assert not sibling_tab.fetch_events_enabled
         assert not later_tab.fetch_events_enabled
+    finally:
+        await browser.delete_browser_context(context_id)
+
+
+@pytest.mark.asyncio
+async def test_a_server_challenge_does_not_end_context_proxy_auth(browser, auth_proxy):
+    context_id = await browser.create_browser_context(proxy_server=auth_proxy.url)
+    try:
+        tab = await browser.new_tab(browser_context_id=context_id)
+        await asyncio.wait_for(tab.go_to(f'http://127.0.0.1:{auth_proxy.port}/login'), timeout=30)
+
+        await asyncio.wait_for(tab.go_to('http://site.test/'), timeout=30)
+
         assert set(RESOURCES) <= set(auth_proxy.proxied)
     finally:
         await browser.delete_browser_context(context_id)
@@ -150,4 +180,17 @@ async def test_authenticated_browser_proxy_loads_pages_after_a_request_it_does_n
         await asyncio.wait_for(tab.go_to('http://site.test/'), timeout=30)
 
         assert set(RESOURCES) <= set(auth_proxy.proxied)
-        assert await tab.title() == 'script ran'
+        await wait_for_js_value(tab, 'document.title', 'script ran')
+
+
+@pytest.mark.asyncio
+async def test_a_server_challenge_does_not_end_browser_proxy_auth(auth_proxy):
+    options = ci_options()
+    options.add_argument(f'--proxy-server={auth_proxy.url}')
+    async with Chrome(options=options) as browser:
+        tab = await browser.start()
+        await asyncio.wait_for(tab.go_to(f'http://127.0.0.1:{auth_proxy.port}/login'), timeout=30)
+
+        await asyncio.wait_for(tab.go_to('http://site.test/'), timeout=30)
+
+        assert set(RESOURCES) <= set(auth_proxy.proxied)
