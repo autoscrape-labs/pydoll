@@ -244,8 +244,28 @@ class Scripts:
 
     MAKE_REQUEST = """
 (async function() {{
-    async function makeRequest(url, options) {{
+    function toFormData(form) {{
+        const formData = new FormData();
+        for (const [name, value] of form.fields) {{
+            formData.append(name, value);
+        }}
+        for (const [name, file] of Object.entries(form.files)) {{
+            const bytes = Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0));
+            const blob = new Blob([bytes], {{ type: file.type }});
+            if (file.filename === null) {{
+                formData.append(name, blob);
+            }} else {{
+                formData.append(name, blob, file.filename);
+            }}
+        }}
+        return formData;
+    }}
+
+    async function makeRequest(url, options, form) {{
         try {{
+            if (form) {{
+                options.body = toFormData(form);
+            }}
             const response = await fetch(url, options, {{
                 credentials: 'include',
             }});
@@ -304,7 +324,8 @@ class Scripts:
 
     const url = {url};
     const options = {options};
-    return await makeRequest(url, options);
+    const form = {form};
+    return await makeRequest(url, options, form);
 }})();
 """
 

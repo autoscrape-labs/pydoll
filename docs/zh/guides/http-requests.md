@@ -149,6 +149,52 @@
 
 当你需要发送原始请求体时，`data` 也接受 `str` 或 `bytes`。
 
+## 上传文件
+
+传入 `files=` 即可发送 `multipart/form-data` 请求体。浏览器会据此构建真正的 `FormData`，因此页面上没有文件输入框也能上传。`post()`、`put()`、`patch()` 和 `request()` 均支持。
+
+=== "Sync"
+
+    ```python
+    from pathlib import Path
+
+    response = tab.request.post(
+        'https://httpbin.org/post',
+        data={'description': 'monthly report'},
+        files={
+            'report': ('report.pdf', Path('report.pdf').read_bytes()),
+            'table': ('table.csv', b'a,b\n1,2\n', 'text/csv'),
+            'payload': b'raw bytes',
+        },
+    )
+    print(response.json()['files'].keys())
+    ```
+
+=== "Async"
+
+    ```python
+    from pathlib import Path
+
+    response = await tab.request.post(
+        'https://httpbin.org/post',
+        data={'description': 'monthly report'},
+        files={
+            'report': ('report.pdf', Path('report.pdf').read_bytes()),
+            'table': ('table.csv', b'a,b\n1,2\n', 'text/csv'),
+            'payload': b'raw bytes',
+        },
+    )
+    print(response.json()['files'].keys())
+    ```
+
+| 值 | 发送形式 |
+| --- | --- |
+| `bytes` | `Blob`；浏览器将其命名为 `blob` |
+| `(filename, bytes)` | `File`；根据文件名推断 MIME 类型 |
+| `(filename, bytes, content_type)` | 使用指定 MIME 类型的 `File` |
+
+`data=`（字典或键值对列表）会向同一表单添加文本字段，列表值会重复该字段。`files` 不能与 `json` 或原始 `str`/`bytes` 请求体同时使用。每个字段名对应一个文件。浏览器会设置带有 multipart boundary 的 `Content-Type`，因此 `headers` 中的 `Content-Type` 会被忽略。文件内容以 base64 编码传给浏览器，所以超大文件会占用更多内存。
+
 ## 添加请求头
 
 请求头是一个 `HeaderEntry` 列表（一个带有 `name` 和 `value` 的类型化字典）。它们是叠加在浏览器自动请求头之上的，而不是替换：
@@ -260,7 +306,7 @@
     await tab.request.options('https://httpbin.org/get')
     ```
 
-若要在一次调用中完全控制动词和每一个选项，请使用 `tab.request.request(method, url, params=..., data=..., json=..., headers=...)`。
+若要在一次调用中完全控制动词和每一个选项，请使用 `tab.request.request(method, url, params=..., data=..., json=..., headers=..., files=...)`。
 
 ## 下一步
 
