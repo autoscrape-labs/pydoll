@@ -144,3 +144,4 @@ print(by_type)  # Counter({'Script': 5, 'Stylesheet': 3, 'Document': 1, ...})
 - [Network monitoring](network-monitoring.md): watch requests and read responses live, without recording a file.
 - [Request interception](request-interception.md): pause, modify, block, or mock requests as they happen.
 - [Browser-context HTTP requests](http-requests.md): make authenticated requests through the page's own session.
+- [Debug snapshots](debug-snapshot.md): save the traceback, network, and page when a function fails.

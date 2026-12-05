@@ -259,3 +259,4 @@ Por padrão, a última exceção é relançada quando toda tentativa falha. Pass
 - [Eventos](events.md): reaja a eventos de página e de rede em vez de repetir às cegas.
 - [Busca de elementos](element-finding.md): o `timeout` do `find()` já espera por elementos atrasados, antes de qualquer repetição ser necessária.
 - [Proxies](proxies.md): rotacione o IP de saída quando as falhas vêm de limites de taxa ou bloqueios.
+- [Snapshots de depuração](debug-snapshot.md): salve o traceback, a rede e a página quando uma função falha.

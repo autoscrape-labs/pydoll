@@ -47,6 +47,7 @@ nav:
           - Waiting: guides/waiting.md
           - Events: guides/events.md
           - Retrying: guides/retrying.md
+          - Debug snapshots: guides/debug-snapshot.md
       - Coming from Playwright:
           - Playwright API: guides/playwright-api.md
   - Stealth:
@@ -178,6 +179,7 @@ plugins:
             Waiting: 等待
             Events: 事件
             Retrying: 重试
+            Debug snapshots: 调试快照
             Stealth: Stealth
             Evasion techniques: 规避技术
             Human-like interactions: 类人交互
@@ -250,6 +252,7 @@ plugins:
             Waiting: Esperas
             Events: Eventos
             Retrying: Repetição
+            Debug snapshots: Snapshots de depuração
             Stealth: Stealth
             Evasion techniques: Técnicas de evasão
             Human-like interactions: Interações humanizadas

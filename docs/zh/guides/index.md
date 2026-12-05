@@ -42,6 +42,7 @@
 - [等待](waiting.md)：等待元素状态、URL、网络空闲，以及点击所触发的请求或响应。
 - [事件](events.md)：在页面和网络事件触发时运行回调。
 - [重试](retrying.md)：用 `retry` 装饰器重试不稳定的步骤。
+- [调试快照](debug-snapshot.md)：在函数失败时保存 traceback、网络流量和页面。
 
 ## 下一步
 

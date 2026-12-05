@@ -259,3 +259,4 @@ By default, the last exception is re-raised once every attempt fails. Pass `exce
 - [Events](events.md): react to page and network events instead of retrying blind.
 - [Element finding](element-finding.md): the `timeout` on `find()` already waits for late elements, before any retry is needed.
 - [Proxies](proxies.md): rotate the egress IP when failures come from rate limits or blocks.
+- [Debug snapshots](debug-snapshot.md): save the traceback, network, and page when a function fails.
