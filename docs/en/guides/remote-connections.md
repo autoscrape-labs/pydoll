@@ -70,6 +70,10 @@ Create a browser object, call `connect()` with the WebSocket address, and use th
 !!! warning "Disconnect with `close()`, not `stop()`"
     You did not launch this browser, so do not terminate it. `await browser.close()` closes only Pydoll's WebSocket connection and leaves the browser running for whatever else uses it. `await browser.stop()` sends the browser a close command and kills the process, which is what you want for a browser you started, not one you attached to.
 
+## Check the endpoint if tab actions fail
+
+In Pydoll 3.0.1, `connect()` can discover tabs through the browser WebSocket before a tab operation opens its own `/devtools/page/<target-id>` WebSocket on the same host. To verify the connection end to end, read `tab.title()` from a known test tab. If discovery succeeds and the first tab operation fails, check whether the service offers separate page WebSockets. A service that exposes only a browser-level endpoint, such as [Cloudbrowser's authenticated WSS endpoint](https://cloudbrowser.tv/docs/connections), needs a client that attaches to tabs over that same socket. Pydoll 3.0.1 does not use that transport for tab operations.
+
 ## Fetch the WebSocket address in code
 
 You usually discover the address at runtime rather than hardcoding it. Query the JSON endpoint with any HTTP client:
