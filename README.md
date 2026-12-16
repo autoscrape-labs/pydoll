@@ -40,15 +40,6 @@
   </tr>
   <tr>
     <td width="300" align="center" valign="middle">
-      <a href="https://www.ipcook.com/?ref=16NLS&utm_source=github&utm_medium=referral&utm_campaign=pydoll"><img src="public/images/ipcook-banner.png" width="280" alt="IPCook" /></a>
-    </td>
-    <td valign="middle">
-      <b><a href="https://www.ipcook.com/?ref=16NLS&utm_source=github&utm_medium=referral&utm_campaign=pydoll">IPcook</a></b><br />
-      <sub>Residential proxies for stealth browser automation: 55M+ IPs in 185+ locations, rotating &amp; sticky sessions, city-level targeting, HTTP &amp; SOCKS5, 99.99% uptime, sub-0.5s responses, pay-as-you-go traffic that never expires. Use <code>WELCOME20</code> for 20% off.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="300" align="center" valign="middle">
       <a href="https://substack.thewebscraping.club/p/pydoll-webdriver-scraping?utm_source=github&utm_medium=repo&utm_campaign=pydoll"><img src="public/images/banner-the-webscraping-club.png" width="280" alt="The Web Scraping Club" /></a>
     </td>
     <td valign="middle">
@@ -67,11 +58,11 @@
   </tr>
   <tr>
     <td width="300" align="center" valign="middle">
-      <a href="https://niuproxy.com/?utm_source=pydoll&utm_medium=pydoll&ref=pydoll"><img src="public/images/niuproxy-banner.png" width="280" alt="NiuProxy" /></a>
+      <a href="https://byteful.com/?utm_source=github&amp;utm_medium=github-sponsor&amp;utm_campaign=pydoll_github_sponsorship"><img src="public/images/byteful-banner.svg" width="280" alt="Byteful" /></a>
     </td>
     <td valign="middle">
-      <b><a href="https://niuproxy.com/?utm_source=pydoll&utm_medium=pydoll&ref=pydoll">NiuProxy</a></b><br />
-      <sub>Rotating residential proxies with a special deal for Pydoll users: 10TB at &#36;0.35/GB or 1TB at &#36;0.50/GB. Use <code>PAY2</code> for 10% off your recharge.</sub>
+      <b><a href="https://byteful.com/?utm_source=github&amp;utm_medium=github-sponsor&amp;utm_campaign=pydoll_github_sponsorship">Byteful</a></b><br />
+      <sub>Automate on Byteful's Ethically Sourced Proxies.</sub>
     </td>
   </tr>
 </table>
@@ -86,26 +77,9 @@
       <sub><code>PYDOLL</code> 15% off</sub>
     </td>
     <td align="center" valign="middle" width="33%">
-      <a href="https://www.thordata.com/?ls=github&lk=pydoll"><img src="public/images/Thordata-logo.png" height="30" alt="Thordata" /></a>
-      <br />
-      <sub><b>1GB free</b> via our link</sub>
-    </td>
-    <td align="center" valign="middle" width="33%">
       <a href="https://www.testmuai.com/?utm_medium=sponsor&utm_source=pydoll"><img src="public/images/logo-lamda-test.svg" height="30" width="130" alt="TestMu AI by LambdaTest" /></a>
       <br />
       <sub>AI-native testing cloud</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" width="33%">
-      <a href="https://www.swiftproxy.net/?ref=pydoll"><img src="public/images/swiftproxy-logo.png" height="30" alt="Swiftproxy" /></a>
-      <br />
-      <sub>Proxies for automation</sub>
-    </td>
-    <td align="center" valign="middle" width="33%">
-      <a href="https://singaporemobileproxy.com/?utm_source=pydoll&utm_medium=sponsor&utm_campaign=paid_test_q4"><img src="public/images/singaporemobileproxy-logo.png" height="30" alt="Singapore Mobile Proxy" /></a>
-      <br />
-      <sub>Dedicated 4G/LTE mobile proxies</sub>
     </td>
     <td align="center" valign="middle" width="33%">
       <a href="https://github.com/sponsors/thalissonvs"><b>➕ Your logo here</b></a>

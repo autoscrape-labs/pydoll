@@ -12,14 +12,6 @@ Pydoll is supported by these amazing sponsors. Their contributions help keep the
 
 ---
 
-<a href="https://www.ipcook.com/?ref=16NLS&utm_source=github&utm_medium=referral&utm_campaign=pydoll">
-<img width="100%" alt="IPCook" src="public/images/ipcook-banner.png" />
-</a>
-
-**[IPCook](https://www.ipcook.com/?ref=16NLS&utm_source=github&utm_medium=referral&utm_campaign=pydoll)** provides residential proxies for stealth browser automation with Pydoll. Access 55M+ residential IPs across 185+ locations, with flexible rotating and sticky sessions, city-level geo-targeting, and HTTP & SOCKS5 support. Get 99.99% uptime and average response times under 0.5s for stable, location-consistent browser sessions at scale. Pay as you go with traffic that never expires. Use code **WELCOME20** for 20% OFF.
-
----
-
 <a href="https://substack.thewebscraping.club/p/pydoll-webdriver-scraping?utm_source=github&utm_medium=repo&utm_campaign=pydoll">
 <img alt="The Web Scraping Club" src="public/images/banner-the-webscraping-club.png" />
 </a>
@@ -36,11 +28,11 @@ Read a full review of Pydoll on **[The Web Scraping Club](https://substack.thewe
 
 ---
 
-<a href="https://niuproxy.com/?utm_source=pydoll&utm_medium=pydoll&ref=pydoll">
-<img width="100%" alt="NiuProxy" src="public/images/niuproxy-banner.png" />
+<a href="https://byteful.com/?utm_source=github&amp;utm_medium=github-sponsor&amp;utm_campaign=pydoll_github_sponsorship">
+<img alt="Byteful" src="public/images/byteful-banner.svg" width="480" />
 </a>
 
-**[NiuProxy](https://niuproxy.com/?utm_source=pydoll&utm_medium=pydoll&ref=pydoll)** offers rotating residential proxies with a special deal for Pydoll users: 10TB at &#36;0.35/GB or 1TB at &#36;0.50/GB. Use code **PAY2** for 10% off your recharge.
+**[Byteful](https://byteful.com/?utm_source=github&utm_medium=github-sponsor&utm_campaign=pydoll_github_sponsorship)**: Automate on Byteful's Ethically Sourced Proxies.
 
 ---
 
@@ -64,36 +56,6 @@ Read a full review of Pydoll on **[The Web Scraping Club](https://substack.thewe
 - 🕐 24/7 support + 24-hour refund & replacement policy
 
 Trusted by 500,000+ clients since 2014. Built for scraping, AI agents, ad verification, and SEO automation.
-
----
-
-<a href="https://www.thordata.com/?ls=github&lk=pydoll">
-<img alt="Thordata" src="public/images/thordata.png" />
-</a>
-
-Pydoll is proudly sponsored by **[Thordata](https://www.thordata.com/?ls=github&lk=pydoll)**: a residential proxy network built for serious web scraping and automation. With **190+ real residential and ISP locations**, fully encrypted connections, and infrastructure optimized for high-performance workflows, Thordata is an excellent choice for scaling your Pydoll automations.
-
-**[Sign up through our link](https://www.thordata.com/?ls=github&lk=pydoll)** to support the project and get **1GB free** to get started.
-
----
-
-<a href="https://www.swiftproxy.net/?ref=pydoll">
-<img alt="Swiftproxy" src="public/images/swiftproxy-banner.png" />
-</a>
-
-Pydoll is also sponsored by **[Swiftproxy](https://www.swiftproxy.net/?ref=pydoll)**: a proxy provider for web scraping and automation.
-
-**[Sign up through our link](https://www.swiftproxy.net/?ref=pydoll)** to support the project.
-
----
-
-<a href="https://singaporemobileproxy.com/?utm_source=pydoll&utm_medium=sponsor&utm_campaign=paid_test_q4">
-<img width="400" alt="Singapore Mobile Proxy" src="public/images/singaporemobileproxy-logo.png" />
-</a>
-
-Pydoll is also sponsored by **[Singapore Mobile Proxy](https://singaporemobileproxy.com/?utm_source=pydoll&utm_medium=sponsor&utm_campaign=paid_test_q4)**: dedicated 4G/LTE mobile proxies from real modems on the Singtel and M1 networks, with IP rotation on demand.
-
-**[Sign up through our link](https://singaporemobileproxy.com/?utm_source=pydoll&utm_medium=sponsor&utm_campaign=paid_test_q4)** to support the project.
 
 ---
 
