@@ -70,6 +70,10 @@ curl http://localhost:9222/json/version
 !!! warning "用 `close()` 断开连接，而不是 `stop()`"
     这个浏览器不是你启动的，所以不要终止它。`await browser.close()` 只会关闭 Pydoll 的 WebSocket 连接，让浏览器继续为其他用途运行。`await browser.stop()` 会向浏览器发送关闭命令并杀掉进程，这适用于你自己启动的浏览器，而不是你接入的那个。
 
+## 标签页操作失败时检查端点
+
+在 Pydoll 3.0.1 中，`connect()` 可以通过浏览器级 WebSocket 发现标签页，而标签页操作会在同一主机上另行连接 `/devtools/page/<target-id>` WebSocket。要验证整个连接过程，可以用 `tab.title()` 读取已知测试页的标题。如果能发现标签页，但第一次操作失败，请确认服务是否提供独立的页面 WebSocket。只提供浏览器级端点的服务（例如 [Cloudbrowser 的认证 WSS 端点](https://cloudbrowser.tv/docs/connections)）需要客户端通过同一个 WebSocket 附加到标签页。Pydoll 3.0.1 的标签页操作不使用这种方式。
+
 ## 在代码里获取 WebSocket 地址
 
 你通常在运行时发现该地址，而不是把它写死。用任意 HTTP 客户端查询这个 JSON 端点：

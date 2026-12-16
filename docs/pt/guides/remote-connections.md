@@ -70,6 +70,10 @@ Crie um objeto browser, chame `connect()` com o endereço WebSocket, e use a aba
 !!! warning "Desconecte com `close()`, não `stop()`"
     Você não lançou este navegador, então não o encerre. `await browser.close()` fecha apenas a conexão WebSocket do Pydoll e deixa o navegador rodando para o que mais o use. `await browser.stop()` envia ao navegador um comando de fechamento e mata o processo, que é o que você quer para um navegador que você iniciou, não um ao qual você se conectou.
 
+## Verificar o endpoint quando uma operação na aba falha
+
+No Pydoll 3.0.1, `connect()` consegue descobrir abas pelo WebSocket do navegador antes que uma operação na aba abra seu próprio WebSocket `/devtools/page/<target-id>` no mesmo servidor. Para testar a conexão de ponta a ponta, leia `tab.title()` em uma aba de teste conhecida. Se a descoberta funcionar e a primeira operação falhar, confira se o serviço oferece WebSockets separados para as páginas. Um serviço que expõe apenas um endpoint do navegador, como o [endpoint WSS autenticado do Cloudbrowser](https://cloudbrowser.tv/docs/connections), precisa de um cliente que se conecte às abas pelo mesmo WebSocket. O Pydoll 3.0.1 não usa esse transporte para operar nas abas.
+
 ## Buscar o endereço WebSocket em código
 
 Normalmente você descobre o endereço em tempo de execução em vez de embuti-lo no código. Consulte o endpoint JSON com qualquer cliente HTTP:
