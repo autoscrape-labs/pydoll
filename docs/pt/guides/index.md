@@ -42,6 +42,7 @@ Um guia por recurso, cada um com exemplos executáveis. Comece por [Conceitos ce
 - [Esperas](waiting.md): aguarde estados de elementos, URLs, rede ociosa e a requisição ou resposta que um clique dispara.
 - [Eventos](events.md): execute callbacks quando eventos de página e de rede disparam.
 - [Repetição](retrying.md): repita passos instáveis com o decorador `retry`.
+- [Snapshots de depuração](debug-snapshot.md): salve o traceback, a rede e a página quando uma função falha.
 
 ## Próximos passos
 

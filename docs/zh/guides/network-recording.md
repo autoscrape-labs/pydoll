@@ -144,3 +144,4 @@ print(by_type)  # Counter({'Script': 5, 'Stylesheet': 3, 'Document': 1, ...})
 - [网络监控](network-monitoring.md)：实时观察请求并读取响应，无需录制文件。
 - [请求拦截](request-interception.md)：在请求发生时暂停、修改、阻止或伪造它们。
 - [浏览器上下文的 HTTP 请求](http-requests.md)：通过页面自身的会话发起已认证的请求。
+- [调试快照](debug-snapshot.md)：在函数失败时保存 traceback、网络流量和页面。

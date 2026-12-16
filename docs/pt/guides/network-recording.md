@@ -144,3 +144,4 @@ print(by_type)  # Counter({'Script': 5, 'Stylesheet': 3, 'Document': 1, ...})
 - [Monitoramento de rede](network-monitoring.md): observe requisições e leia respostas ao vivo, sem gravar um arquivo.
 - [Interceptação de requisições](request-interception.md): pause, modifique, bloqueie ou simule requisições conforme acontecem.
 - [Requisições HTTP no contexto do navegador](http-requests.md): faça requisições autenticadas pela própria sessão da página.
+- [Snapshots de depuração](debug-snapshot.md): salve o traceback, a rede e a página quando uma função falha.

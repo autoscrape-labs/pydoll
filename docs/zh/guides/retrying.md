@@ -259,3 +259,4 @@
 - [事件](events.md)：对页面和网络事件作出反应，而不是盲目重试。
 - [元素查找](element-finding.md)：`find()` 上的 `timeout` 已经会等待晚到的元素，无需任何重试。
 - [Proxy](proxies.md)：当失败源自速率限制或封锁时，轮换出口 IP。
+- [调试快照](debug-snapshot.md)：在函数失败时保存 traceback、网络流量和页面。
