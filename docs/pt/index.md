@@ -196,16 +196,6 @@ Locators, `get_by_role`, espera automática, rotas, diálogos e downloads mantê
       <span class="sponsor-desc">Web Search API para suas aplicações de IA. Disponível em Markdown e JSON para qualquer integração.</span>
     </span>
   </a>
-  <a class="sponsor-card" href="https://www.ipcook.com/?ref=16NLS&utm_source=github&utm_medium=referral&utm_campaign=pydoll" target="_blank" rel="noopener nofollow sponsored">
-    <span class="sponsor-banner sponsor-banner--ipcook"><img src="/docs/resources/images/ipcook-banner.png" alt="IPCook" /></span>
-    <span class="sponsor-body">
-      <span class="sponsor-name">IPCook</span>
-      <span class="sponsor-desc">Proxies residenciais para automação de navegador com stealth: mais de 55M de IPs em 185+ localizações, 99,99% de uptime, respostas abaixo de 0,5s.</span>
-      <span class="sponsor-chips">
-        <span class="sponsor-chip"><code>WELCOME20</code> 20% de desconto</span>
-      </span>
-    </span>
-  </a>
   <a class="sponsor-card" href="https://substack.thewebscraping.club/p/pydoll-webdriver-scraping?utm_source=github&utm_medium=repo&utm_campaign=pydoll" target="_blank" rel="noopener nofollow sponsored">
     <span class="sponsor-banner"><img src="/docs/resources/images/banner-the-webscraping-club.png" alt="The Web Scraping Club" /></span>
     <span class="sponsor-body">
@@ -225,16 +215,6 @@ Locators, `get_by_role`, espera automática, rotas, diálogos e downloads mantê
       </span>
     </span>
   </a>
-  <a class="sponsor-card" href="https://niuproxy.com/?utm_source=pydoll&utm_medium=pydoll&ref=pydoll" target="_blank" rel="noopener nofollow sponsored">
-    <span class="sponsor-banner sponsor-banner--niuproxy"><img src="/docs/resources/images/niuproxy-banner.jpg" alt="NiuProxy" /></span>
-    <span class="sponsor-body">
-      <span class="sponsor-name">NiuProxy</span>
-      <span class="sponsor-desc">Proxies residenciais rotativos: 10TB a $0.35/GB ou 1TB a $0.50/GB para usuários do Pydoll.</span>
-      <span class="sponsor-chips">
-        <span class="sponsor-chip"><code>PAY2</code> 10% de desconto na recarga</span>
-      </span>
-    </span>
-  </a>
 </div>
 
 ## Patrocinadores
@@ -247,22 +227,9 @@ Os patrocinadores mantêm o projeto funcionando e ajudam a financiar o desenvolv
     <span class="sponsor-desc">Proxies premium para agentes de IA, scraping &amp; automação</span>
     <span class="sponsor-chip"><code>PYDOLL</code> 15% de desconto</span>
   </a>
-  <a class="sponsor-card sponsor-tile" href="https://www.thordata.com/?ls=github&lk=pydoll" target="_blank" rel="noopener nofollow sponsored">
-    <span class="sponsor-tile-logo"><img src="/docs/resources/images/Thordata-logo.png" alt="Thordata" /></span>
-    <span class="sponsor-desc">Rede de proxies residenciais com mais de 190 localidades</span>
-    <span class="sponsor-desc"><b>1GB grátis</b> pelo nosso link</span>
-  </a>
   <a class="sponsor-card sponsor-tile" href="https://www.testmuai.com/?utm_medium=sponsor&utm_source=pydoll" target="_blank" rel="noopener nofollow sponsored">
     <span class="sponsor-tile-logo"><img src="/docs/resources/images/logo-lamda-test.svg" alt="TestMu AI by LambdaTest" /></span>
     <span class="sponsor-desc">Nuvem de testes nativa de IA da LambdaTest</span>
-  </a>
-  <a class="sponsor-card sponsor-tile" href="https://www.swiftproxy.net/?ref=pydoll" target="_blank" rel="noopener nofollow sponsored">
-    <span class="sponsor-tile-logo"><img src="/docs/resources/images/swiftproxy-logo.png" alt="Swiftproxy" /></span>
-    <span class="sponsor-desc">Proxies para web scraping &amp; automação</span>
-  </a>
-  <a class="sponsor-card sponsor-tile" href="https://singaporemobileproxy.com/?utm_source=pydoll&utm_medium=sponsor&utm_campaign=paid_test_q4" target="_blank" rel="noopener nofollow sponsored">
-    <span class="sponsor-tile-logo"><img src="/docs/resources/images/singaporemobileproxy-logo.png" alt="Singapore Mobile Proxy" /></span>
-    <span class="sponsor-desc">Proxies móveis 4G/LTE dedicados em Singapura</span>
   </a>
   <a class="sponsor-card sponsor-tile sponsor-tile--ghost" href="https://github.com/sponsors/thalissonvs" target="_blank" rel="noopener">
     <span class="sponsor-ghost-plus">+</span>

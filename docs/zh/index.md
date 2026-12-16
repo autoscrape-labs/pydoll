@@ -196,16 +196,6 @@ Pydoll 驱动你机器上已安装的 Chrome 或 Edge。你无需下载 webdrive
       <span class="sponsor-desc">面向 AI 应用的 Web Search API。提供 Markdown 和 JSON，适配任意集成。</span>
     </span>
   </a>
-  <a class="sponsor-card" href="https://www.ipcook.com/?ref=16NLS&utm_source=github&utm_medium=referral&utm_campaign=pydoll" target="_blank" rel="noopener nofollow sponsored">
-    <span class="sponsor-banner sponsor-banner--ipcook"><img src="/docs/resources/images/ipcook-banner.png" alt="IPCook" /></span>
-    <span class="sponsor-body">
-      <span class="sponsor-name">IPCook</span>
-      <span class="sponsor-desc">面向隐身浏览器自动化的住宅代理：覆盖 185+ 地区的 5500 万+ IP，99.99% 可用率，平均响应低于 0.5 秒。</span>
-      <span class="sponsor-chips">
-        <span class="sponsor-chip"><code>WELCOME20</code> 20% 折扣</span>
-      </span>
-    </span>
-  </a>
   <a class="sponsor-card" href="https://substack.thewebscraping.club/p/pydoll-webdriver-scraping?utm_source=github&utm_medium=repo&utm_campaign=pydoll" target="_blank" rel="noopener nofollow sponsored">
     <span class="sponsor-banner"><img src="/docs/resources/images/banner-the-webscraping-club.png" alt="The Web Scraping Club" /></span>
     <span class="sponsor-body">
@@ -225,16 +215,6 @@ Pydoll 驱动你机器上已安装的 Chrome 或 Edge。你无需下载 webdrive
       </span>
     </span>
   </a>
-  <a class="sponsor-card" href="https://niuproxy.com/?utm_source=pydoll&utm_medium=pydoll&ref=pydoll" target="_blank" rel="noopener nofollow sponsored">
-    <span class="sponsor-banner sponsor-banner--niuproxy"><img src="/docs/resources/images/niuproxy-banner.jpg" alt="NiuProxy" /></span>
-    <span class="sponsor-body">
-      <span class="sponsor-name">NiuProxy</span>
-      <span class="sponsor-desc">Rotating residential proxies: 10TB at $0.35/GB or 1TB at $0.50/GB for Pydoll users.</span>
-      <span class="sponsor-chips">
-        <span class="sponsor-chip"><code>PAY2</code> 10% off recharge</span>
-      </span>
-    </span>
-  </a>
 </div>
 
 ## Sponsors
@@ -247,22 +227,9 @@ Pydoll 驱动你机器上已安装的 Chrome 或 Edge。你无需下载 webdrive
     <span class="sponsor-desc">Premium proxies for AI agents, scraping &amp; automation</span>
     <span class="sponsor-chip"><code>PYDOLL</code> 15% off</span>
   </a>
-  <a class="sponsor-card sponsor-tile" href="https://www.thordata.com/?ls=github&lk=pydoll" target="_blank" rel="noopener nofollow sponsored">
-    <span class="sponsor-tile-logo"><img src="/docs/resources/images/Thordata-logo.png" alt="Thordata" /></span>
-    <span class="sponsor-desc">Residential proxy network with 190+ locations</span>
-    <span class="sponsor-desc"><b>1GB free</b> via our link</span>
-  </a>
   <a class="sponsor-card sponsor-tile" href="https://www.testmuai.com/?utm_medium=sponsor&utm_source=pydoll" target="_blank" rel="noopener nofollow sponsored">
     <span class="sponsor-tile-logo"><img src="/docs/resources/images/logo-lamda-test.svg" alt="TestMu AI by LambdaTest" /></span>
     <span class="sponsor-desc">AI-native testing cloud by LambdaTest</span>
-  </a>
-  <a class="sponsor-card sponsor-tile" href="https://www.swiftproxy.net/?ref=pydoll" target="_blank" rel="noopener nofollow sponsored">
-    <span class="sponsor-tile-logo"><img src="/docs/resources/images/swiftproxy-logo.png" alt="Swiftproxy" /></span>
-    <span class="sponsor-desc">Proxies for web scraping &amp; automation</span>
-  </a>
-  <a class="sponsor-card sponsor-tile" href="https://singaporemobileproxy.com/?utm_source=pydoll&utm_medium=sponsor&utm_campaign=paid_test_q4" target="_blank" rel="noopener nofollow sponsored">
-    <span class="sponsor-tile-logo"><img src="/docs/resources/images/singaporemobileproxy-logo.png" alt="Singapore Mobile Proxy" /></span>
-    <span class="sponsor-desc">Dedicated 4G/LTE mobile proxies in Singapore</span>
   </a>
   <a class="sponsor-card sponsor-tile sponsor-tile--ghost" href="https://github.com/sponsors/thalissonvs" target="_blank" rel="noopener">
     <span class="sponsor-ghost-plus">+</span>
