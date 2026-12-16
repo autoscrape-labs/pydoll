@@ -29,7 +29,7 @@ Read a full review of Pydoll on **[The Web Scraping Club](https://substack.thewe
 ---
 
 <a href="https://byteful.com/?utm_source=github&amp;utm_medium=github-sponsor&amp;utm_campaign=pydoll_github_sponsorship">
-<img alt="Byteful" src="public/images/byteful-logo.png" />
+<img alt="Byteful" src="public/images/byteful-banner.svg" width="480" />
 </a>
 
 **[Byteful](https://byteful.com/?utm_source=github&utm_medium=github-sponsor&utm_campaign=pydoll_github_sponsorship)**: Automate on Byteful's Ethically Sourced Proxies.

@@ -58,7 +58,7 @@
   </tr>
   <tr>
     <td width="300" align="center" valign="middle">
-      <a href="https://byteful.com/?utm_source=github&amp;utm_medium=github-sponsor&amp;utm_campaign=pydoll_github_sponsorship"><img src="public/images/byteful-logo.png" width="149" alt="Byteful" /></a>
+      <a href="https://byteful.com/?utm_source=github&amp;utm_medium=github-sponsor&amp;utm_campaign=pydoll_github_sponsorship"><img src="public/images/byteful-banner.svg" width="280" alt="Byteful" /></a>
     </td>
     <td valign="middle">
       <b><a href="https://byteful.com/?utm_source=github&amp;utm_medium=github-sponsor&amp;utm_campaign=pydoll_github_sponsorship">Byteful</a></b><br />
