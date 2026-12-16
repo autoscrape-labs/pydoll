@@ -28,6 +28,14 @@ Read a full review of Pydoll on **[The Web Scraping Club](https://substack.thewe
 
 ---
 
+<a href="https://byteful.com/?utm_source=github&amp;utm_medium=github-sponsor&amp;utm_campaign=pydoll_github_sponsorship">
+<img alt="Byteful" src="public/images/byteful-logo.png" />
+</a>
+
+**[Byteful](https://byteful.com/?utm_source=github&utm_medium=github-sponsor&utm_campaign=pydoll_github_sponsorship)**: Automate on Byteful's Ethically Sourced Proxies.
+
+---
+
 ## Sponsors
 
 <a href="https://proxy-seller.com/?partner=8DES01TZ1QGWR3">
@@ -48,14 +56,6 @@ Read a full review of Pydoll on **[The Web Scraping Club](https://substack.thewe
 - 🕐 24/7 support + 24-hour refund & replacement policy
 
 Trusted by 500,000+ clients since 2014. Built for scraping, AI agents, ad verification, and SEO automation.
-
----
-
-<a href="https://byteful.com/?utm_source=github&amp;utm_medium=github-sponsor&amp;utm_campaign=pydoll_github_sponsorship">
-<img alt="Byteful" src="public/images/byteful-logo.png" />
-</a>
-
-**[Byteful](https://byteful.com/?utm_source=github&utm_medium=github-sponsor&utm_campaign=pydoll_github_sponsorship)**: Automate on Byteful's Ethically Sourced Proxies.
 
 ---
 

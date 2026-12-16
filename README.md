@@ -56,6 +56,15 @@
       <sub>The most efficient proxy provider for web scraping and automation: ZIP targeting, 99.9% uptime, filtered high-quality IPs, no KYC. Use <code>PYDOLL2X</code> for 2X traffic during Black Friday, <code>PYDOLL35</code> for 35% off Mobile &amp; Residential, or <code>PYDOLL40</code> for 40% off ISP (Static) proxies.</sub>
     </td>
   </tr>
+  <tr>
+    <td width="300" align="center" valign="middle">
+      <a href="https://byteful.com/?utm_source=github&amp;utm_medium=github-sponsor&amp;utm_campaign=pydoll_github_sponsorship"><img src="public/images/byteful-logo.png" width="149" alt="Byteful" /></a>
+    </td>
+    <td valign="middle">
+      <b><a href="https://byteful.com/?utm_source=github&amp;utm_medium=github-sponsor&amp;utm_campaign=pydoll_github_sponsorship">Byteful</a></b><br />
+      <sub>Automate on Byteful's Ethically Sourced Proxies.</sub>
+    </td>
+  </tr>
 </table>
 
 ### Sponsors
@@ -73,13 +82,6 @@
       <sub>AI-native testing cloud</sub>
     </td>
     <td align="center" valign="middle" width="33%">
-      <a href="https://byteful.com/?utm_source=github&amp;utm_medium=github-sponsor&amp;utm_campaign=pydoll_github_sponsorship"><img src="public/images/byteful-logo.png" height="30" alt="Byteful" /></a>
-      <br />
-      <sub>Automate on Byteful's Ethically Sourced Proxies</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="middle" colspan="3">
       <a href="https://github.com/sponsors/thalissonvs"><b>➕ Your logo here</b></a>
       <br />
       <sub>Become a sponsor</sub>
