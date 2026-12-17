@@ -161,7 +161,9 @@ from pydoll.constants import Scripts, ScrollPosition
 from pydoll.interactions.utils import CubicBezier
 from pydoll.protocol.input.types import MouseEventType
 from pydoll.interactions.scroll import ScrollTimingConfig
+import base64
 import json as jsonlib
+import mimetypes
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any, Callable, cast
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
@@ -2773,7 +2775,7 @@ class Request(SyncBase):
     def tab(self, value: Any) -> None:
         self._impl.tab = mapping.to_impl(value)
 
-    def request(self, method: str, url: str, params: dict[str, str] | None=None, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, headers: list[HeaderEntry] | None=None, **kwargs) -> Response:
+    def request(self, method: str, url: str, params: dict[str, str] | None=None, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, headers: list[HeaderEntry] | None=None, files: dict[str, bytes | tuple] | None=None, **kwargs) -> Response:
         """Execute an HTTP request in the browser's JavaScript context.
 
         This method uses the browser's fetch API to make requests, inheriting all
@@ -2786,14 +2788,24 @@ class Request(SyncBase):
             params: Query parameters to append to the URL. These are URL-encoded
                 and merged with any existing query string in the URL.
             data: Request body data. Behavior depends on type:
-                - dict/list/tuple: URL-encoded as form data (application/x-www-form-urlencoded)
-                - str/bytes: Sent as-is with no Content-Type modification
+                - dict/list/tuple: URL-encoded as form data (application/x-www-form-urlencoded),
+                  or text fields in multipart FormData when ``files`` is also given.
+                - str/bytes: Sent as-is with no Content-Type modification.
+                  Cannot be combined with ``files``.
                 Mutually exclusive with 'json' parameter.
             json: Data to be JSON-serialized as request body. Automatically sets
-                Content-Type to application/json. Mutually exclusive with 'data'.
+                Content-Type to application/json. Mutually exclusive with 'data' and 'files'.
             headers: Additional headers to include. These are ADDED to browser's
                 automatic headers, not replacements.
                 Format: [{'name': 'X-Custom', 'value': 'value'}]
+            files: Files to upload as multipart/form-data. Each value may be:
+                - ``bytes``: raw file bytes, sent as a Blob (the browser names it "blob").
+                - ``(filename, bytes)``: File with the given name; MIME type is
+                  guessed from the filename.
+                - ``(filename, bytes, content_type)``: File with explicit MIME type.
+                Text fields from ``data`` (dict or list of pairs) are merged into the
+                same FormData. Any Content-Type in ``headers`` is ignored.
+                Mutually exclusive with 'json'.
             **kwargs: Additional fetch API options (e.g., credentials, mode, cache).
 
         Returns:
@@ -2802,13 +2814,14 @@ class Request(SyncBase):
 
         Raises:
             HTTPError: If the request execution fails or network error occurs.
+            ValueError: If incompatible parameters are combined.
 
         Note:
             - Browser cookies are automatically included
             - CORS policies are enforced by the browser
             - Authentication headers are preserved from browser session
         """
-        return mapping.from_impl(self._run(self._impl.request(method=mapping.to_impl(method), url=mapping.to_impl(url), params=mapping.to_impl(params), data=mapping.to_impl(data), json=mapping.to_impl(json), headers=mapping.to_impl(headers), **{kwarg: mapping.to_impl(kwarg_value) for kwarg, kwarg_value in kwargs.items()})))
+        return mapping.from_impl(self._run(self._impl.request(method=mapping.to_impl(method), url=mapping.to_impl(url), params=mapping.to_impl(params), data=mapping.to_impl(data), json=mapping.to_impl(json), headers=mapping.to_impl(headers), files=mapping.to_impl(files), **{kwarg: mapping.to_impl(kwarg_value) for kwarg, kwarg_value in kwargs.items()})))
 
     def get(self, url: str, params: dict[str, str] | None=None, **kwargs) -> Response:
         """Execute a GET request for retrieving data.
@@ -2823,47 +2836,50 @@ class Request(SyncBase):
         """
         return mapping.from_impl(self._run(self._impl.get(url=mapping.to_impl(url), params=mapping.to_impl(params), **{kwarg: mapping.to_impl(kwarg_value) for kwarg, kwarg_value in kwargs.items()})))
 
-    def post(self, url: str, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, **kwargs) -> Response:
+    def post(self, url: str, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, files: dict[str, bytes | tuple] | None=None, **kwargs) -> Response:
         """Execute a POST request for creating or submitting data.
 
         Args:
             url: Target URL for data submission.
-            data: Form data to submit (URL-encoded).
+            data: Form data to submit (URL-encoded), or text fields when ``files`` given.
             json: JSON data to submit.
+            files: Files to upload as multipart/form-data. See ``request()`` for format.
             **kwargs: Additional fetch options.
 
         Returns:
             Response object with server's response to the submission.
         """
-        return mapping.from_impl(self._run(self._impl.post(url=mapping.to_impl(url), data=mapping.to_impl(data), json=mapping.to_impl(json), **{kwarg: mapping.to_impl(kwarg_value) for kwarg, kwarg_value in kwargs.items()})))
+        return mapping.from_impl(self._run(self._impl.post(url=mapping.to_impl(url), data=mapping.to_impl(data), json=mapping.to_impl(json), files=mapping.to_impl(files), **{kwarg: mapping.to_impl(kwarg_value) for kwarg, kwarg_value in kwargs.items()})))
 
-    def put(self, url: str, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, **kwargs) -> Response:
+    def put(self, url: str, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, files: dict[str, bytes | tuple] | None=None, **kwargs) -> Response:
         """Execute a PUT request for updating/replacing resources.
 
         Args:
             url: Target URL of resource to update.
-            data: Form data for the update.
+            data: Form data for the update, or text fields when ``files`` given.
             json: JSON data for the update.
+            files: Files to upload as multipart/form-data. See ``request()`` for format.
             **kwargs: Additional fetch options.
 
         Returns:
             Response object confirming the update operation.
         """
-        return mapping.from_impl(self._run(self._impl.put(url=mapping.to_impl(url), data=mapping.to_impl(data), json=mapping.to_impl(json), **{kwarg: mapping.to_impl(kwarg_value) for kwarg, kwarg_value in kwargs.items()})))
+        return mapping.from_impl(self._run(self._impl.put(url=mapping.to_impl(url), data=mapping.to_impl(data), json=mapping.to_impl(json), files=mapping.to_impl(files), **{kwarg: mapping.to_impl(kwarg_value) for kwarg, kwarg_value in kwargs.items()})))
 
-    def patch(self, url: str, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, **kwargs) -> Response:
+    def patch(self, url: str, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, files: dict[str, bytes | tuple] | None=None, **kwargs) -> Response:
         """Execute a PATCH request for partial resource updates.
 
         Args:
             url: Target URL of resource to partially update.
-            data: Form data with changes to apply.
+            data: Form data with changes to apply, or text fields when ``files`` given.
             json: JSON data with changes to apply.
+            files: Files to upload as multipart/form-data. See ``request()`` for format.
             **kwargs: Additional fetch options.
 
         Returns:
             Response object confirming the partial update.
         """
-        return mapping.from_impl(self._run(self._impl.patch(url=mapping.to_impl(url), data=mapping.to_impl(data), json=mapping.to_impl(json), **{kwarg: mapping.to_impl(kwarg_value) for kwarg, kwarg_value in kwargs.items()})))
+        return mapping.from_impl(self._run(self._impl.patch(url=mapping.to_impl(url), data=mapping.to_impl(data), json=mapping.to_impl(json), files=mapping.to_impl(files), **{kwarg: mapping.to_impl(kwarg_value) for kwarg, kwarg_value in kwargs.items()})))
 
     def delete(self, url: str, **kwargs) -> Response:
         """Execute a DELETE request for removing resources.

@@ -149,6 +149,52 @@ Pass `data=` to send form-encoded fields instead. `data` and `json` are mutually
 
 `data` also accepts a `str` or `bytes` when you need to send a raw body.
 
+## Upload files
+
+Pass `files=` to send a `multipart/form-data` body. The browser builds a real `FormData` from it, so you can upload without a file input on the page. It works with `post()`, `put()`, `patch()`, and `request()`.
+
+=== "Sync"
+
+    ```python
+    from pathlib import Path
+
+    response = tab.request.post(
+        'https://httpbin.org/post',
+        data={'description': 'monthly report'},
+        files={
+            'report': ('report.pdf', Path('report.pdf').read_bytes()),
+            'table': ('table.csv', b'a,b\n1,2\n', 'text/csv'),
+            'payload': b'raw bytes',
+        },
+    )
+    print(response.json()['files'].keys())
+    ```
+
+=== "Async"
+
+    ```python
+    from pathlib import Path
+
+    response = await tab.request.post(
+        'https://httpbin.org/post',
+        data={'description': 'monthly report'},
+        files={
+            'report': ('report.pdf', Path('report.pdf').read_bytes()),
+            'table': ('table.csv', b'a,b\n1,2\n', 'text/csv'),
+            'payload': b'raw bytes',
+        },
+    )
+    print(response.json()['files'].keys())
+    ```
+
+| Value | Sent as |
+| --- | --- |
+| `bytes` | `Blob`; the browser names it `blob` |
+| `(filename, bytes)` | `File`; MIME type guessed from the filename |
+| `(filename, bytes, content_type)` | `File` with the MIME type you give |
+
+`data=` (a dict or a list of pairs) adds text fields to the same form, and a list value repeats the field. `files` cannot be combined with `json` or with a raw `str`/`bytes` body. Each field name holds one file. The browser sets `Content-Type` with the multipart boundary, so a `Content-Type` in `headers` is ignored. File contents travel to the browser base64-encoded, so very large files cost extra memory.
+
 ## Add request headers
 
 Headers are a list of `HeaderEntry` (a typed dict with `name` and `value`). They are added on top of the browser's automatic headers, not replacements:
@@ -260,7 +306,7 @@ The `Response` object mirrors the `requests` library. `text`, `content`, `status
     await tab.request.options('https://httpbin.org/get')
     ```
 
-For full control over the verb and every option in one call, use `tab.request.request(method, url, params=..., data=..., json=..., headers=...)`.
+For full control over the verb and every option in one call, use `tab.request.request(method, url, params=..., data=..., json=..., headers=..., files=...)`.
 
 ## What's next
 
