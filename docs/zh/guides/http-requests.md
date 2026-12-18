@@ -193,7 +193,7 @@
 | `(filename, bytes)` | `File`；根据文件名推断 MIME 类型 |
 | `(filename, bytes, content_type)` | 使用指定 MIME 类型的 `File` |
 
-`data=`（字典或键值对列表）会向同一表单添加文本字段，列表值会重复该字段。`files` 不能与 `json` 或原始 `str`/`bytes` 请求体同时使用。每个字段名对应一个文件。浏览器会设置带有 multipart boundary 的 `Content-Type`，因此 `headers` 中的 `Content-Type` 会被忽略。文件内容以 base64 编码传给浏览器，所以超大文件会占用更多内存。
+`data=`（字典或键值对列表）会向同一表单添加文本字段，列表值会重复该字段。`files` 不能与 `json` 或原始 `str`/`bytes` 请求体同时使用。`files` 接受字典或 `(field_name, value)` 二元组列表；列表允许同一字段名下传多个文件。浏览器会设置带有 multipart boundary 的 `Content-Type`，因此 `headers` 中的 `Content-Type` 会被忽略。文件内容以 base64 编码传给浏览器，所以超大文件会占用更多内存。
 
 ## 添加请求头
 

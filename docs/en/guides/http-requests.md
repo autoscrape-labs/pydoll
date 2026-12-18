@@ -193,7 +193,7 @@ Pass `files=` to send a `multipart/form-data` body. The browser builds a real `F
 | `(filename, bytes)` | `File`; MIME type guessed from the filename |
 | `(filename, bytes, content_type)` | `File` with the MIME type you give |
 
-`data=` (a dict or a list of pairs) adds text fields to the same form, and a list value repeats the field. `files` cannot be combined with `json` or with a raw `str`/`bytes` body. Each field name holds one file. The browser sets `Content-Type` with the multipart boundary, so a `Content-Type` in `headers` is ignored. File contents travel to the browser base64-encoded, so very large files cost extra memory.
+`data=` (a dict or a list of pairs) adds text fields to the same form, and a list value repeats the field. `files` cannot be combined with `json` or with a raw `str`/`bytes` body. `files` accepts a dict or a list of `(field_name, value)` pairs; a list allows multiple files under the same field name. The browser sets `Content-Type` with the multipart boundary, so a `Content-Type` in `headers` is ignored. File contents travel to the browser base64-encoded, so very large files cost extra memory.
 
 ## Add request headers
 

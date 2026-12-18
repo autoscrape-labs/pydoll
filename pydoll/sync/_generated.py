@@ -2775,7 +2775,7 @@ class Request(SyncBase):
     def tab(self, value: Any) -> None:
         self._impl.tab = mapping.to_impl(value)
 
-    def request(self, method: str, url: str, params: dict[str, str] | None=None, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, headers: list[HeaderEntry] | None=None, files: dict[str, bytes | tuple] | None=None, **kwargs) -> Response:
+    def request(self, method: str, url: str, params: dict[str, str] | None=None, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, headers: list[HeaderEntry] | None=None, files: dict[str, bytes | tuple] | list[tuple[str, bytes | tuple]] | None=None, **kwargs) -> Response:
         """Execute an HTTP request in the browser's JavaScript context.
 
         This method uses the browser's fetch API to make requests, inheriting all
@@ -2798,7 +2798,9 @@ class Request(SyncBase):
             headers: Additional headers to include. These are ADDED to browser's
                 automatic headers, not replacements.
                 Format: [{'name': 'X-Custom', 'value': 'value'}]
-            files: Files to upload as multipart/form-data. Each value may be:
+            files: Files to upload as multipart/form-data. Accepts a dict or a
+                list of ``(field_name, value)`` pairs (a list allows repeated
+                field names). Each value may be:
                 - ``bytes``: raw file bytes, sent as a Blob (the browser names it "blob").
                 - ``(filename, bytes)``: File with the given name; MIME type is
                   guessed from the filename.
@@ -2836,7 +2838,7 @@ class Request(SyncBase):
         """
         return mapping.from_impl(self._run(self._impl.get(url=mapping.to_impl(url), params=mapping.to_impl(params), **{kwarg: mapping.to_impl(kwarg_value) for kwarg, kwarg_value in kwargs.items()})))
 
-    def post(self, url: str, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, files: dict[str, bytes | tuple] | None=None, **kwargs) -> Response:
+    def post(self, url: str, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, files: dict[str, bytes | tuple] | list[tuple[str, bytes | tuple]] | None=None, **kwargs) -> Response:
         """Execute a POST request for creating or submitting data.
 
         Args:
@@ -2851,7 +2853,7 @@ class Request(SyncBase):
         """
         return mapping.from_impl(self._run(self._impl.post(url=mapping.to_impl(url), data=mapping.to_impl(data), json=mapping.to_impl(json), files=mapping.to_impl(files), **{kwarg: mapping.to_impl(kwarg_value) for kwarg, kwarg_value in kwargs.items()})))
 
-    def put(self, url: str, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, files: dict[str, bytes | tuple] | None=None, **kwargs) -> Response:
+    def put(self, url: str, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, files: dict[str, bytes | tuple] | list[tuple[str, bytes | tuple]] | None=None, **kwargs) -> Response:
         """Execute a PUT request for updating/replacing resources.
 
         Args:
@@ -2866,7 +2868,7 @@ class Request(SyncBase):
         """
         return mapping.from_impl(self._run(self._impl.put(url=mapping.to_impl(url), data=mapping.to_impl(data), json=mapping.to_impl(json), files=mapping.to_impl(files), **{kwarg: mapping.to_impl(kwarg_value) for kwarg, kwarg_value in kwargs.items()})))
 
-    def patch(self, url: str, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, files: dict[str, bytes | tuple] | None=None, **kwargs) -> Response:
+    def patch(self, url: str, data: dict | list | tuple | str | bytes | None=None, json: dict[str, Any] | None=None, files: dict[str, bytes | tuple] | list[tuple[str, bytes | tuple]] | None=None, **kwargs) -> Response:
         """Execute a PATCH request for partial resource updates.
 
         Args:

@@ -80,6 +80,7 @@ def _parse_multipart(handler: BaseHTTPRequestHandler) -> list[dict]:
             'content_type': headers.get('content-type', 'text/plain'),
             'size': len(body_part),
             'value': body_part.decode('utf-8', errors='replace') if filename is None else None,
+            'bytes': list(body_part) if filename is not None else None,
         })
     return parts
 
@@ -187,9 +188,13 @@ class _RequestHandler(BaseHTTPRequestHandler):
             self._respond(200, 'application/json', json.dumps({'put': payload}))
 
     def do_PATCH(self):
-        body = _read_body(self).decode()
-        payload = json.loads(body) if body else None
-        self._respond(200, 'application/json', json.dumps({'patch': payload}))
+        if self.path == '/upload':
+            parts = _parse_multipart(self)
+            self._respond(200, 'application/json', json.dumps({'parts': parts}))
+        else:
+            body = _read_body(self).decode()
+            payload = json.loads(body) if body else None
+            self._respond(200, 'application/json', json.dumps({'patch': payload}))
 
     def do_DELETE(self):
         self._respond(200, 'application/json', json.dumps({'deleted': self.path}))
@@ -570,3 +575,90 @@ async def test_post_files_repeats_list_data_fields(request_tab):
     )
     values = [p['value'] for p in response.json()['parts'] if p['name'] == 'tag']
     assert values == ['a', 'b']
+
+
+@pytest.mark.asyncio
+async def test_patch_files_upload(request_tab):
+    tab, base = request_tab
+    response = await tab.request.patch(
+        f'{base}/upload', files={'doc': ('notes.md', b'# Hello', 'text/markdown')}
+    )
+    assert response.status_code == 200
+    parts = {p['name']: p for p in response.json()['parts']}
+    assert parts['doc']['filename'] == 'notes.md'
+
+
+@pytest.mark.asyncio
+async def test_post_files_binary_integrity(request_tab):
+    """Uploaded binary data must arrive byte-for-byte identical."""
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload', files={'img': ('pixel.png', PNG_1PX, 'image/png')}
+    )
+    parts = {p['name']: p for p in response.json()['parts']}
+    received = bytes(parts['img']['bytes'])
+    assert received == PNG_1PX
+
+
+@pytest.mark.asyncio
+async def test_post_files_dunder_proto_field_name(request_tab):
+    """__proto__ must arrive as a normal field name, not be swallowed by JS."""
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload', files={'__proto__': b'safe'}
+    )
+    names = [p['name'] for p in response.json()['parts']]
+    assert '__proto__' in names
+
+
+@pytest.mark.asyncio
+async def test_post_files_repeated_field_names(request_tab):
+    """Multiple files under the same field name via list-of-pairs."""
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload',
+        files=[('doc', ('a.txt', b'aaa')), ('doc', ('b.txt', b'bbb'))],
+    )
+    doc_parts = [p for p in response.json()['parts'] if p['name'] == 'doc']
+    assert len(doc_parts) == 2
+    filenames = {p['filename'] for p in doc_parts}
+    assert filenames == {'a.txt', 'b.txt'}
+
+
+@pytest.mark.asyncio
+async def test_post_files_inferred_mime_from_filename(request_tab):
+    """MIME type guessed from filename must be set on the uploaded part."""
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload', files={'img': ('photo.png', PNG_1PX)}
+    )
+    parts = {p['name']: p for p in response.json()['parts']}
+    assert parts['img']['content_type'] == 'image/png'
+
+
+@pytest.mark.asyncio
+async def test_post_files_explicit_mime_overrides(request_tab):
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload',
+        files={'data': ('report.csv', b'a,b\n1,2\n', 'text/csv')},
+    )
+    parts = {p['name']: p for p in response.json()['parts']}
+    assert parts['data']['content_type'] == 'text/csv'
+
+
+@pytest.mark.asyncio
+async def test_post_empty_files_dict_sends_empty_form(request_tab):
+    tab, base = request_tab
+    response = await tab.request.post(f'{base}/upload', files={})
+    assert response.status_code == 200
+    parts = response.json()['parts']
+    assert parts == []
+
+
+@pytest.mark.asyncio
+async def test_non_serializable_json_preserves_exception_type(request_tab):
+    """TypeError from json.dumps must not be wrapped in HTTPError."""
+    tab, base = request_tab
+    with pytest.raises(TypeError):
+        await tab.request.post(f'{base}/echo', json={'bad': object()})

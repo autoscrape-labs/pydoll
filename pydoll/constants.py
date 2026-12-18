@@ -249,8 +249,10 @@ class Scripts:
         for (const [name, value] of form.fields) {{
             formData.append(name, value);
         }}
-        for (const [name, file] of Object.entries(form.files)) {{
-            const bytes = Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0));
+        for (const [name, file] of form.files) {{
+            const raw = atob(file.data);
+            const bytes = new Uint8Array(raw.length);
+            for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
             const blob = new Blob([bytes], {{ type: file.type }});
             if (file.filename === null) {{
                 formData.append(name, blob);
