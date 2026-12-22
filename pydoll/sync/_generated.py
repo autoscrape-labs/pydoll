@@ -52,7 +52,7 @@ from pydoll.connection import ConnectionHandler
 from pydoll.exceptions import BrowserNotRunning, CommandFailed, FailedToStartBrowser, InvalidConnectionPort, InvalidWebSocketAddress, MissingTargetOrWebSocket, NoValidTabFound, PydollException
 from pydoll.protocol.browser.types import DownloadBehavior
 from pydoll.protocol.fetch.events import FetchEvent
-from pydoll.protocol.fetch.types import AuthChallengeResponseType
+from pydoll.protocol.fetch.types import AuthChallengeResponseType, AuthChallengeSource
 from pydoll.protocol.target.events import TargetEvent
 from pydoll.protocol.target.types import FilterEntry
 from pydoll.utils import PollInterval, find_free_port, is_port_free
@@ -63,7 +63,7 @@ from pydoll.browser.interfaces import BrowserOptionsManager, Options
 from pydoll.protocol.base import Command, EmptyResponse, T_CommandParams, T_CommandResponse
 from pydoll.protocol.browser.methods import GetVersionResponse, GetVersionResult, GetWindowForTargetResponse
 from pydoll.protocol.browser.types import Bounds, PermissionType
-from pydoll.protocol.fetch.events import RequestPausedEvent
+from pydoll.protocol.fetch.events import AuthRequiredEvent, RequestPausedEvent
 from pydoll.protocol.fetch.types import HeaderEntry
 from pydoll.protocol.fingerprint.types import FingerprintConfig
 from pydoll.protocol.network.types import Cookie, CookieParam, ErrorReason, RequestMethod, ResourceType
