@@ -355,10 +355,12 @@ class TestPageLoadState:
         assert first.page_load_event == PageEvent.DOM_CONTENT_EVENT_FIRED
 
     @pytest.mark.asyncio
-    async def test_unsupported_state_fails_before_registering_listeners(self, fake_conn, fake_tab):
+    @pytest.mark.parametrize('crashed', [False, True])
+    async def test_unsupported_state_fails_before_navigation(self, fake_conn, fake_tab, crashed):
+        fake_conn.target_crashed = crashed
         fake_tab.page_load_state = PageLoadState.LOADING
         with pytest.raises(ValueError, match='Unsupported page load state'):
-            await fake_tab.go_to('https://a.test/')
+            await fake_tab.go_to('https://a.test/', timeout=1)
         assert not fake_conn.commands_for('Page.enable')
         assert not fake_conn.commands_for('Page.navigate')
 

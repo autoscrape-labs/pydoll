@@ -2256,10 +2256,10 @@ class Tab(FindElementsMixin):
 
     async def _recover_crashed_renderer(self, timeout: float) -> None:
         logger.info('Tab renderer crashed; starting a new one before navigating')
+        load_event = self.page_load_event
         blank_loaded = asyncio.Event()
         callback_id: int | None = None
         if self._page_events_enabled:
-            load_event = self.page_load_event
             callback_id = await self.on(load_event, lambda _event: blank_loaded.set())
         try:
             await self._execute_command(PageCommands.navigate('about:blank'))
