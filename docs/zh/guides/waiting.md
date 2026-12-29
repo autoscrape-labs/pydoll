@@ -204,7 +204,7 @@
 
 ## 等待你引发的导航
 
-`go_to()` 本身就会等待页面加载。当导航是由点击或表单提交引发时，把它包在 `expect_navigation()` 里：块在主框架完成跳转（给出 `url` 时须匹配它）并达到 `options.page_load_state` 配置的加载状态后退出。
+`go_to()` 本身就会等待页面加载。当导航是由点击或表单提交引发时，把它包在 `expect_navigation()` 里：块在主框架完成跳转（给出 `url` 时须匹配它）并达到 `tab.page_load_state` 配置的加载状态后退出。
 
 === "Sync"
 

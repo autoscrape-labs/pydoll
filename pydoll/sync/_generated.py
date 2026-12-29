@@ -914,6 +914,27 @@ class Tab(SyncBase):
         return mapping.from_impl(self._impl.browser_context_id)
 
     @property
+    def page_load_state(self) -> PageLoadState:
+        """Load state for go_to(), refresh() and expect_navigation().
+
+        Each tab follows the browser's current page_load_state until assigned
+        its own state. Assign None to resume following the browser.
+        """
+        return mapping.from_impl(self._impl.page_load_state)
+    @page_load_state.setter
+    def page_load_state(self, state: PageLoadState | None) -> None:
+        self._impl.page_load_state = mapping.to_impl(state)
+
+    @property
+    def page_load_event(self) -> PageEvent:
+        """CDP event that completes navigation waits on this tab.
+
+        Raises:
+            ValueError: The configured state has no corresponding load event.
+        """
+        return mapping.from_impl(self._impl.page_load_event)
+
+    @property
     def page_events_enabled(self) -> bool:
         """Whether CDP Page domain events are enabled."""
         return mapping.from_impl(self._impl.page_events_enabled)
@@ -1317,7 +1338,7 @@ class Tab(SyncBase):
 
         Register before acting, act inside the block, and the block only
         exits once the main frame has navigated (to a URL matching ``url``,
-        when given) and reached the load state set in ``options.page_load_state``.
+        when given) and reached this tab's ``page_load_state``.
 
         Args:
             url: Optional glob, regular expression or callable the new URL must match.

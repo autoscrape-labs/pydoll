@@ -15,6 +15,7 @@ from typing import Any, Callable
 
 import pytest
 
+from pydoll.constants import PageLoadState
 from pydoll.exceptions import WaitTimeout, WebSocketConnectionClosed
 from pydoll.protocol.dom.methods import DomMethod
 from pydoll.protocol.inspector.events import InspectorEvent
@@ -23,6 +24,11 @@ from pydoll.protocol.network.methods import NetworkMethod
 from pydoll.protocol.page.events import PageEvent
 from pydoll.protocol.page.methods import PageMethod
 from pydoll.protocol.runtime.methods import RuntimeMethod
+
+LOAD_EVENTS = [
+    (None, PageEvent.LOAD_EVENT_FIRED),
+    (PageLoadState.INTERACTIVE, PageEvent.DOM_CONTENT_EVENT_FIRED),
+]
 
 
 async def _wait_until(condition: Callable[[], Any], timeout: float = 2.0) -> Any:
@@ -99,9 +105,11 @@ async def test_go_to_fails_fast_when_the_connection_drops_while_waiting_for_load
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('state, load_event', LOAD_EVENTS)
 async def test_go_to_on_a_crashed_tab_does_not_take_the_blank_page_load_for_its_own(
-    cdp_server, fake_tab
+    cdp_server, fake_tab, state, load_event
 ):
+    fake_tab.page_load_state = state
     await fake_tab.enable_page_events()
     await cdp_server.push_event(InspectorEvent.TARGET_CRASHED)
     await _wait_until(lambda: fake_tab._connection_handler.target_crashed)
@@ -112,12 +120,12 @@ async def test_go_to_on_a_crashed_tab_does_not_take_the_blank_page_load_for_its_
         == ['about:blank']
     )
     await asyncio.sleep(0.1)
-    await cdp_server.push_event(PageEvent.LOAD_EVENT_FIRED, {})
+    await cdp_server.push_event(load_event, {})
     await _wait_until(lambda: len(cdp_server.commands_for(PageMethod.NAVIGATE)) == 2)
     await asyncio.sleep(0.2)
     assert not navigation.done()
 
-    await cdp_server.push_event(PageEvent.LOAD_EVENT_FIRED, {})
+    await cdp_server.push_event(load_event, {})
     await asyncio.wait_for(navigation, timeout=5)
 
 
@@ -132,11 +140,15 @@ async def test_go_to_preserves_page_events_when_already_enabled(cdp_server, fake
 
 
 @pytest.mark.asyncio
-async def test_refresh_reloads_waits_for_load_and_restores_page_events(cdp_server, fake_tab):
+@pytest.mark.parametrize('state, load_event', LOAD_EVENTS)
+async def test_refresh_reloads_waits_for_load_and_restores_page_events(
+    cdp_server, fake_tab, state, load_event
+):
+    fake_tab.page_load_state = state
     reload = asyncio.create_task(fake_tab.refresh())
     await _wait_until(lambda: cdp_server.commands_for(PageMethod.RELOAD))
-    await cdp_server.push_event(PageEvent.LOAD_EVENT_FIRED, {})
-    await reload
+    await cdp_server.push_event(load_event, {})
+    await asyncio.wait_for(reload, timeout=5)
     assert cdp_server.commands_for(PageMethod.RELOAD)
     assert fake_tab.page_events_enabled is False
 

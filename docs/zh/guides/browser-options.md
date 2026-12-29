@@ -108,7 +108,7 @@ options.max_message_size = 32 * 1024 * 1024   # 字节，默认 256 MiB
 
 ## 选择导航何时算完成
 
-`page_load_state` 决定 `tab.go_to()` 何时返回。`COMPLETE`（默认）会等待每个资源；`INTERACTIVE` 会在 DOM 就绪后立即返回，当你只读取文本或标记时这样更快。
+标签页继承浏览器的 `page_load_state`。默认值 `COMPLETE` 会等待窗口触发 `load` 事件。选择 `INTERACTIVE` 时，页面触发 `DOMContentLoaded` 就会返回，此时图片等资源可能仍在加载。
 
 ```python
 from pydoll.constants import PageLoadState
@@ -117,7 +117,15 @@ options = ChromiumOptions()
 options.page_load_state = PageLoadState.INTERACTIVE
 ```
 
-三种状态是 `PageLoadState.COMPLETE`、`PageLoadState.INTERACTIVE` 和 `PageLoadState.LOADING`。
+设置 `tab.page_load_state` 可以单独控制一个标签页。`go_to()`、`refresh()` 和 `expect_navigation()` 都使用开始等待时的设置。将它设回 `None` 后，标签页会重新跟随浏览器的当前设置。
+
+```python
+tab.page_load_state = PageLoadState.COMPLETE
+await tab.go_to(url)
+tab.page_load_state = None
+```
+
+自定义监听器可以读取只读属性 `tab.page_load_event` 获取相应的 CDP 事件。`PageLoadState.LOADING` 没有对应的加载完成事件，导航等待获取该事件时会抛出 `ValueError`。
 
 ## 设置下载文件夹和语言
 

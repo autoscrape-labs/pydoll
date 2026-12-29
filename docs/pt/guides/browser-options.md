@@ -108,7 +108,7 @@ options.max_message_size = 32 * 1024 * 1024   # bytes, padrão 256 MiB
 
 ## Escolher quando a navegação termina
 
-`page_load_state` decide quando `tab.go_to()` retorna. `COMPLETE` (o padrão) espera cada recurso; `INTERACTIVE` retorna assim que o DOM está pronto, o que é mais rápido quando você só lê texto ou markup.
+As abas herdam a opção `page_load_state` do navegador. O valor padrão, `COMPLETE`, aguarda o evento `load` da janela. Escolha `INTERACTIVE` para retornar no evento `DOMContentLoaded`, enquanto recursos como imagens ainda podem estar carregando.
 
 ```python
 from pydoll.constants import PageLoadState
@@ -117,7 +117,15 @@ options = ChromiumOptions()
 options.page_load_state = PageLoadState.INTERACTIVE
 ```
 
-Os três estados são `PageLoadState.COMPLETE`, `PageLoadState.INTERACTIVE` e `PageLoadState.LOADING`.
+Defina `tab.page_load_state` para alterar o estado de uma única aba. Cada chamada a `go_to()`, `refresh()` ou `expect_navigation()` usa o estado em vigor no início da espera. Atribua `None` para voltar a seguir a configuração atual do navegador.
+
+```python
+tab.page_load_state = PageLoadState.COMPLETE
+await tab.go_to(url)
+tab.page_load_state = None
+```
+
+A propriedade somente leitura `tab.page_load_event` fornece o evento CDP correspondente para seus próprios listeners. `PageLoadState.LOADING` não tem um evento de conclusão correspondente e gera `ValueError` quando a espera pela navegação solicita um.
 
 ## Definir a pasta de downloads e os idiomas
 
