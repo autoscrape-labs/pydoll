@@ -12,8 +12,11 @@ import re
 
 import pytest
 
-from pydoll.browser.tab import RequestHandle, ResponseHandle
+from pydoll.browser.chromium import Chrome
+from pydoll.browser.tab import RequestHandle, ResponseHandle, Tab
+from pydoll.constants import PageLoadState
 from pydoll.exceptions import ScriptEvaluationError, WaitTimeout
+from pydoll.protocol.page.events import PageEvent
 
 
 def _fire(fake_conn, event_name: str, params: dict) -> None:
@@ -331,7 +334,47 @@ class TestExpectResponse:
                 )
 
 
+class TestPageLoadState:
+    def test_override_is_local_and_none_resumes_inheritance(self):
+        browser = Chrome()
+        first = Tab(browser, target_id='first')
+        second = Tab(browser, target_id='second')
+        assert first.page_load_state == PageLoadState.COMPLETE
+        assert first.page_load_event == PageEvent.LOAD_EVENT_FIRED
+
+        first.page_load_state = PageLoadState.INTERACTIVE
+        assert first.page_load_event == PageEvent.DOM_CONTENT_EVENT_FIRED
+        assert second.page_load_state == PageLoadState.COMPLETE
+        assert browser.options.page_load_state == PageLoadState.COMPLETE
+
+        first.page_load_state = PageLoadState.COMPLETE
+        browser.options.page_load_state = PageLoadState.INTERACTIVE
+        assert first.page_load_state == PageLoadState.COMPLETE
+        assert second.page_load_state == PageLoadState.INTERACTIVE
+        first.page_load_state = None
+        assert first.page_load_event == PageEvent.DOM_CONTENT_EVENT_FIRED
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize('crashed', [False, True])
+    async def test_unsupported_state_fails_before_navigation(self, fake_conn, fake_tab, crashed):
+        fake_conn.target_crashed = crashed
+        fake_tab.page_load_state = PageLoadState.LOADING
+        with pytest.raises(ValueError, match='Unsupported page load state'):
+            await fake_tab.go_to('https://a.test/', timeout=1)
+        assert not fake_conn.commands_for('Page.enable')
+        assert not fake_conn.commands_for('Page.navigate')
+
+
 class TestExpectNavigation:
+    @pytest.mark.asyncio
+    async def test_uses_the_tab_state_at_entry(self, fake_conn, fake_tab):
+        fake_tab.page_load_state = PageLoadState.INTERACTIVE
+        async with fake_tab.expect_navigation(timeout=1):
+            fake_tab.page_load_state = None
+            _fire(fake_conn, 'Page.frameNavigated', {'frame': {'id': 'main', 'url': 'https://a.test/'}})
+            _fire(fake_conn, 'Page.domContentEventFired', {'timestamp': 1})
+        assert not fake_tab.page_events_enabled
+
     @pytest.mark.asyncio
     async def test_waits_for_the_main_frame_and_the_load_event(self, fake_conn, fake_tab):
         async with fake_tab.expect_navigation():

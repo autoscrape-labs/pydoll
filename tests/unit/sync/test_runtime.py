@@ -14,6 +14,8 @@ import weakref
 import pytest
 
 from pydoll.browser.options import ChromiumOptions
+from pydoll.constants import PageLoadState
+from pydoll.protocol.page.events import PageEvent
 from pydoll.sync import Chrome, Tab
 from pydoll.sync._runtime import EventLoopThread, Mapping, SyncBase, SyncError, mapping, run_sync
 
@@ -200,6 +202,15 @@ def _callback_threads() -> int:
     return sum(
         1 for thread in threading.enumerate() if thread.name.startswith('pydoll-sync-callbacks')
     )
+
+
+def test_tab_load_state_is_forwarded_to_the_async_tab(fake_tab) -> None:
+    tab = mapping.from_impl(fake_tab)
+    tab.page_load_state = PageLoadState.INTERACTIVE
+    assert fake_tab.page_load_state == PageLoadState.INTERACTIVE
+    assert tab.page_load_event == PageEvent.DOM_CONTENT_EVENT_FIRED
+    tab.page_load_state = None
+    assert tab.page_load_state == PageLoadState.COMPLETE
 
 
 def test_removed_callbacks_release_their_wrapper_and_dispatch_thread(fake_tab, fake_conn) -> None:

@@ -204,7 +204,7 @@ Both managers turn network events on for the block if they were off, and turn th
 
 ## Wait for a navigation you cause
 
-`go_to()` already waits for the page to load. When a click or a form submit is what navigates, wrap it in `expect_navigation()`: the block exits once the main frame has moved (to a URL matching `url`, when given) and reached the load state configured in `options.page_load_state`.
+`go_to()` already waits for the page to load. If a click or form submission triggers navigation, wrap the action in `expect_navigation()`. The block exits once the main frame has navigated to a matching URL and reached `tab.page_load_state`. The URL filter is optional.
 
 === "Sync"
 

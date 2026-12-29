@@ -108,7 +108,7 @@ options.max_message_size = 32 * 1024 * 1024   # bytes, default 256 MiB
 
 ## Choose when navigation finishes
 
-`page_load_state` decides when `tab.go_to()` returns. `COMPLETE` (the default) waits for every resource; `INTERACTIVE` returns as soon as the DOM is ready, which is faster when you only read text or markup.
+Tabs inherit the browser's `page_load_state`. The default, `COMPLETE`, waits for the window's `load` event. Choose `INTERACTIVE` to return at `DOMContentLoaded`, while resources such as images may still be loading.
 
 ```python
 from pydoll.constants import PageLoadState
@@ -117,7 +117,15 @@ options = ChromiumOptions()
 options.page_load_state = PageLoadState.INTERACTIVE
 ```
 
-The three states are `PageLoadState.COMPLETE`, `PageLoadState.INTERACTIVE`, and `PageLoadState.LOADING`.
+Set `tab.page_load_state` to override the default for one tab. Each call to `go_to()`, `refresh()` or `expect_navigation()` uses the state in effect when the wait starts. Assign `None` to follow the browser's current setting again.
+
+```python
+tab.page_load_state = PageLoadState.COMPLETE
+await tab.go_to(url)
+tab.page_load_state = None
+```
+
+The read-only `tab.page_load_event` exposes the corresponding CDP event for custom listeners. `PageLoadState.LOADING` has no matching completion event and raises `ValueError` when a navigation wait requests one.
 
 ## Set the download folder and languages
 

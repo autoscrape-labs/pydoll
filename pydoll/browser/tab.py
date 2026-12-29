@@ -180,6 +180,7 @@ class Tab(FindElementsMixin):
         self._ws_address = ws_address
         self._browser_context_id = browser_context_id
         self._connection_handler = connection_handler or self._get_connection_handler()
+        self._page_load_state: PageLoadState | None = None
         self._page_events_enabled = False
         self._network_events_enabled = False
         self._fetch_events_enabled = False
@@ -209,6 +210,34 @@ class Tab(FindElementsMixin):
     def browser_context_id(self) -> str | None:
         """Browser context this tab belongs to (None for the default context)."""
         return self._browser_context_id
+
+    @property
+    def page_load_state(self) -> PageLoadState:
+        """Load state for go_to(), refresh() and expect_navigation().
+
+        Each tab follows the browser's current page_load_state until assigned
+        its own state. Assign None to resume following the browser.
+        """
+        if self._page_load_state is None:
+            return self._browser.options.page_load_state
+        return self._page_load_state
+
+    @page_load_state.setter
+    def page_load_state(self, state: PageLoadState | None) -> None:
+        self._page_load_state = state
+
+    @property
+    def page_load_event(self) -> PageEvent:
+        """CDP event that completes navigation waits on this tab.
+
+        Raises:
+            ValueError: The configured state has no corresponding load event.
+        """
+        state = self.page_load_state
+        try:
+            return self._PAGE_LOAD_EVENT_MAP[state]
+        except KeyError as exc:
+            raise ValueError(f'Unsupported page load state: {state}') from exc
 
     @property
     def page_events_enabled(self) -> bool:
@@ -1131,7 +1160,7 @@ class Tab(FindElementsMixin):
 
         Register before acting, act inside the block, and the block only
         exits once the main frame has navigated (to a URL matching ``url``,
-        when given) and reached the load state set in ``options.page_load_state``.
+        when given) and reached this tab's ``page_load_state``.
 
         Args:
             url: Optional glob, regular expression or callable the new URL must match.
@@ -1144,7 +1173,7 @@ class Tab(FindElementsMixin):
         loop = asyncio.get_running_loop()
         navigated: asyncio.Future[str] = loop.create_future()
         loaded = asyncio.Event()
-        load_event = self._PAGE_LOAD_EVENT_MAP[self._browser.options.page_load_state]
+        load_event = self.page_load_event
 
         def on_frame_navigated(event: dict) -> None:
             frame = event['params']['frame']
@@ -2191,11 +2220,9 @@ class Tab(FindElementsMixin):
 
     @asynccontextmanager
     async def _wait_page_load(self, timeout: int = 300):
-        target_state = self._browser.options.page_load_state
-
         page_loaded = asyncio.Event()
         renderer_crashed = asyncio.Event()
-        event_name = self._PAGE_LOAD_EVENT_MAP[target_state]
+        event_name = self.page_load_event
         cleanup_page_events = not self._page_events_enabled
 
         if cleanup_page_events:
@@ -2229,10 +2256,10 @@ class Tab(FindElementsMixin):
 
     async def _recover_crashed_renderer(self, timeout: float) -> None:
         logger.info('Tab renderer crashed; starting a new one before navigating')
+        load_event = self.page_load_event
         blank_loaded = asyncio.Event()
         callback_id: int | None = None
         if self._page_events_enabled:
-            load_event = self._PAGE_LOAD_EVENT_MAP[self._browser.options.page_load_state]
             callback_id = await self.on(load_event, lambda _event: blank_loaded.set())
         try:
             await self._execute_command(PageCommands.navigate('about:blank'))

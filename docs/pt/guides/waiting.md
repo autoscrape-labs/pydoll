@@ -204,7 +204,7 @@ Os dois gerenciadores ligam os eventos de rede durante o bloco se estavam deslig
 
 ## Aguardar uma navegação que você causa
 
-`go_to()` já aguarda a página carregar. Quando é um clique ou o envio de um formulário que navega, envolva-o em `expect_navigation()`: o bloco sai quando o frame principal mudou (para uma URL que corresponde a `url`, quando informada) e alcançou o estado de carregamento configurado em `options.page_load_state`.
+`go_to()` já aguarda a página carregar. Quando é um clique ou o envio de um formulário que navega, envolva-o em `expect_navigation()`: o bloco sai quando o frame principal mudou (para uma URL que corresponde a `url`, quando informada) e alcançou o estado de carregamento configurado em `tab.page_load_state`.
 
 === "Sync"
 
