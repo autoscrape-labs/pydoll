@@ -1092,6 +1092,15 @@ class Tab(SyncBase):
         """Disable file chooser dialog interception."""
         return mapping.from_impl(self._run(self._impl.disable_intercept_file_chooser_dialog()))
 
+    def wait_disconnected(self) -> WebSocketConnectionClosed:
+        """Wait for the current tab connection to close and return the reason.
+
+        Returns immediately if there is no live connection. This never opens a
+        connection or follows a reconnect. Cancelling the wait leaves the tab
+        and its other listeners alone.
+        """
+        return mapping.from_impl(self._run(self._impl.wait_disconnected()))
+
     def close(self):
         """
         Close this browser tab.

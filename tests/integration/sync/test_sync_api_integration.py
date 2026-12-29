@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from pydoll.browser.options import ChromiumOptions
+from pydoll.exceptions import WebSocketConnectionClosed
 from pydoll.playwright.sync_api import Page, TimeoutError, sync_playwright
 from pydoll.protocol.page.events import PageEvent
 from pydoll.sync import Chrome, DownloadHandle, SyncError, Tab, WebElement
@@ -202,3 +203,10 @@ class TestPlaywrightSync:
                 page.evaluate('() => console.log("sync", 1)')
             assert message_info.value.text == 'sync 1'
             browser.close()
+
+
+def test_sync_tab_exposes_the_disconnect_reason(ci_chrome_options):
+    with Chrome(options=ci_chrome_options) as browser:
+        tab = browser.start()
+        tab.title()
+    assert isinstance(tab.wait_disconnected(), WebSocketConnectionClosed)

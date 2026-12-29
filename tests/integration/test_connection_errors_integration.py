@@ -26,7 +26,7 @@ async def test_tab_commands_after_the_browser_died_raise_connection_failed(
         process = browser._browser_process_manager._process
         process.kill()
         process.wait(timeout=10)
-        await asyncio.wait_for(tab._connection_handler.wait_disconnected(), timeout=5)
+        await asyncio.wait_for(tab.wait_disconnected(), timeout=5)
         for _ in range(3):
             with pytest.raises(ConnectionFailed) as raised:
                 await tab.execute_script('return 1 + 1')

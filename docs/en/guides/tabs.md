@@ -194,6 +194,10 @@ Automation drives background tabs fine, but some pages only run timers or animat
     await background_tab.bring_to_front()
     ```
 
+## Wait for a tab to disconnect
+
+Use `reason = await tab.wait_disconnected()` to observe the current connection. It returns a `WebSocketConnectionClosed` exception that you can raise or inspect. With no live connection it returns immediately. A reconnect starts a new connection and requires a new wait. Cancelling a wait leaves the connection open. The sync form is `reason = tab.wait_disconnected()`.
+
 ## What's next
 
 - [Browser contexts](browser-contexts.md): give tabs isolated cookies and sessions.

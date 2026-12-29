@@ -490,6 +490,15 @@ class Tab(FindElementsMixin):
         logger.debug('File chooser interception disabled')
         return response
 
+    async def wait_disconnected(self) -> WebSocketConnectionClosed:
+        """Wait for the current tab connection to close and return the reason.
+
+        Returns immediately if there is no live connection. This never opens a
+        connection or follows a reconnect. Cancelling the wait leaves the tab
+        and its other listeners alone.
+        """
+        return await self._connection_handler.wait_disconnected()
+
     async def close(self):
         """
         Close this browser tab.
@@ -2256,7 +2265,7 @@ class Tab(FindElementsMixin):
     ) -> None:
         loaded = asyncio.ensure_future(page_loaded.wait())
         crashed = asyncio.ensure_future(renderer_crashed.wait())
-        disconnected = asyncio.ensure_future(self._connection_handler.wait_disconnected())
+        disconnected = asyncio.ensure_future(self.wait_disconnected())
         try:
             await asyncio.wait(
                 {loaded, crashed, disconnected},
