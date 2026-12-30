@@ -210,6 +210,7 @@ class ConnectionHandler:
         self, command: Command[T_CommandParams, T_CommandResponse], timeout: float
     ) -> T_CommandResponse:
         future = self._command_manager.create_command_future(command)
+        command = command.copy()
         try:
             command_str = json.dumps(command)
             ws = self._current_connection()
@@ -272,6 +273,7 @@ class ConnectionHandler:
         """
         await self._prepare_to_send((command,))
         future = self._command_manager.create_command_future(command)
+        command = command.copy()
         future.add_done_callback(lambda done: self._log_discarded_answer(command, done))
         logger.debug(
             'Sending command without waiting: id=%s, method=%s',
@@ -400,7 +402,14 @@ class ConnectionHandler:
         if not commands:
             return []
         await self._prepare_to_send(commands)
-        futures = [self._command_manager.create_command_future(command) for command in commands]
+        # Registration writes the ID into the caller's dict. Snapshot each
+        # occurrence before a later registration can overwrite that ID.
+        futures = []
+        registered: list[Command[T_CommandParams, T_CommandResponse]] = []
+        for command in commands:
+            futures.append(self._command_manager.create_command_future(command))
+            registered.append(command.copy())
+        commands = registered
         try:
             payloads = [json.dumps(command) for command in commands]
             ws = self._current_connection()
