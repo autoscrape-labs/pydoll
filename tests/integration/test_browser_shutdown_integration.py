@@ -119,14 +119,30 @@ async def test_a_start_that_fails_after_the_port_opens_ends_the_process_and_prof
 
 
 @pytest.mark.asyncio
-async def test_a_start_cut_short_by_a_timeout_leaves_no_browser_behind(ci_chrome_options):
-    browser = Chrome(options=ci_chrome_options)
-    with pytest.raises(asyncio.TimeoutError):
-        await asyncio.wait_for(browser.start(), 0.3)
+async def test_a_start_cut_short_by_a_timeout_leaves_no_browser_behind(
+    ci_chrome_options, monkeypatch
+):
+    async with Chrome(options=ci_chrome_options) as browser:
+        launched = asyncio.Event()
 
-    process = browser._browser_process_manager._process
-    assert process is None or process.poll() is not None
-    assert not os.path.isdir(_profile_of(browser))
+        async def wait_for_cancellation():
+            launched.set()
+            await asyncio.Event().wait()
+
+        # Start the timeout only once a real child process exists.
+        monkeypatch.setattr(browser, '_verify_browser_running', wait_for_cancellation)
+        start = asyncio.create_task(browser.start())
+        try:
+            await asyncio.wait_for(launched.wait(), timeout=10)
+            with pytest.raises(asyncio.TimeoutError):
+                await asyncio.wait_for(start, timeout=0)
+        finally:
+            start.cancel()
+            await asyncio.gather(start, return_exceptions=True)
+
+        process = browser._browser_process_manager._process
+        assert process is not None and process.poll() is not None
+        assert not os.path.isdir(_profile_of(browser))
 
 
 @pytest.mark.asyncio
