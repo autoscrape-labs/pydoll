@@ -210,6 +210,7 @@ class ConnectionHandler:
         self, command: Command[T_CommandParams, T_CommandResponse], timeout: float
     ) -> T_CommandResponse:
         future = self._command_manager.create_command_future(command)
+        command = command.copy()
         try:
             command_str = json.dumps(command)
             ws = self._current_connection()
@@ -221,7 +222,7 @@ class ConnectionHandler:
             )
             start = asyncio.get_running_loop().time()
             await ws.send(command_str)
-            response: str = await asyncio.wait_for(future, timeout)
+            (response,) = await self._wait_for_answers([future], timeout)
             elapsed = asyncio.get_running_loop().time() - start
             logger.debug('Command completed: id=%s in %.3fs', command.get('id'), elapsed)
             response_data = json.loads(response)
@@ -230,19 +231,19 @@ class ConnectionHandler:
             self._crash_manager.observe_answer(command, response_data)
             return response_data
         except asyncio.TimeoutError:
-            self._command_manager.remove_pending_command(command['id'], future)
+            self._forget_command(command, future)
             logger.error(
                 f'Command timeout: id={command.get("id")}, method={command.get("method")}, '
                 f'timeout={timeout}s'
             )
             raise CommandExecutionTimeout()
         except websockets.ConnectionClosed:
-            self._command_manager.remove_pending_command(command['id'], future)
+            self._forget_command(command, future)
             await self._handle_connection_loss()
             logger.warning(f'WebSocket connection closed during command: id={command.get("id")}')
             raise WebSocketConnectionClosed()
         except BaseException:
-            self._command_manager.remove_pending_command(command['id'], future)
+            self._forget_command(command, future)
             raise
 
     def _current_connection(self) -> ClientConnection:
@@ -272,6 +273,7 @@ class ConnectionHandler:
         """
         await self._prepare_to_send((command,))
         future = self._command_manager.create_command_future(command)
+        command = command.copy()
         future.add_done_callback(lambda done: self._log_discarded_answer(command, done))
         logger.debug(
             'Sending command without waiting: id=%s, method=%s',
@@ -282,11 +284,11 @@ class ConnectionHandler:
             payload = json.dumps(command)
             await self._current_connection().send(payload)
         except websockets.ConnectionClosed:
-            self._command_manager.remove_pending_command(command['id'], future)
+            self._forget_command(command, future)
             await self._handle_connection_loss()
             raise WebSocketConnectionClosed()
         except BaseException:
-            self._command_manager.remove_pending_command(command['id'], future)
+            self._forget_command(command, future)
             raise
 
     async def _restore_enabled_domains(self) -> list[asyncio.Future]:
@@ -314,7 +316,7 @@ class ConnectionHandler:
             try:
                 await self._current_connection().send(json.dumps(enable))
             except BaseException:
-                self._command_manager.remove_pending_command(enable['id'], future)
+                self._forget_command(enable, future)
                 raise
             answers.append(future)
         return answers
@@ -400,13 +402,20 @@ class ConnectionHandler:
         if not commands:
             return []
         await self._prepare_to_send(commands)
-        futures = [self._command_manager.create_command_future(command) for command in commands]
+        # Registration writes the ID into the caller's dict. Snapshot each
+        # occurrence before a later registration can overwrite that ID.
+        futures = []
+        registered: list[Command[T_CommandParams, T_CommandResponse]] = []
+        for command in commands:
+            futures.append(self._command_manager.create_command_future(command))
+            registered.append(command.copy())
+        commands = registered
         try:
             payloads = [json.dumps(command) for command in commands]
             ws = self._current_connection()
             for payload in payloads:
                 await ws.send(payload)
-            responses: list[str] = await asyncio.wait_for(asyncio.gather(*futures), timeout)
+            responses = await self._wait_for_answers(futures, timeout)
         except asyncio.TimeoutError:
             self._forget_batch(commands, futures)
             logger.error('Batch of %d commands timed out after %ss', len(commands), timeout)
@@ -420,9 +429,33 @@ class ConnectionHandler:
             raise
         return self._batch_results(commands, responses)
 
+    @staticmethod
+    async def _wait_for_answers(
+        futures: Sequence[asyncio.Future[str]], timeout: float
+    ) -> list[str]:
+        # On Python 3.10 and 3.11 wait_for can swallow caller cancellation
+        # when the reply becomes ready in the same event loop turn.
+        # wait() yields even with a zero timeout. Only accept replies already in hand.
+        if timeout is not None and timeout <= 0 and not all(f.done() for f in futures):
+            raise asyncio.TimeoutError
+        done, pending = await asyncio.wait(
+            futures, timeout=timeout, return_when=asyncio.FIRST_EXCEPTION
+        )
+        if pending:
+            # Propagate an early failure before treating pending replies as a timeout.
+            for future in done:
+                future.result()
+            raise asyncio.TimeoutError
+        return [future.result() for future in futures]
+
+    def _forget_command(self, command: Command, future: asyncio.Future) -> None:
+        # Only registered commands reach the cleanup paths.
+        assert 'id' in command
+        self._command_manager.remove_pending_command(command['id'], future)
+
     def _forget_batch(self, commands: Sequence[Command], futures: list[asyncio.Future]) -> None:
         for command, future in zip(commands, futures):
-            self._command_manager.remove_pending_command(command['id'], future)
+            self._forget_command(command, future)
 
     def _batch_results(
         self,

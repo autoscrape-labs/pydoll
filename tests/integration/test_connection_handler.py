@@ -113,6 +113,49 @@ async def test_execute_commands_sends_a_batch_in_order_and_returns_answers_in_or
 
 
 @pytest.mark.asyncio
+async def test_repeated_command_in_a_batch_gets_distinct_ids(cdp_server):
+    handler = ConnectionHandler(ws_address=cdp_server.ws_address)
+    command = {'method': BrowserMethod.GET_VERSION}
+    try:
+        answers = await handler.execute_commands([command, command], timeout=2)
+        assert not handler._command_manager._pending_commands
+    finally:
+        await handler.close()
+
+    ids = [item['id'] for item in cdp_server.received_commands]
+    assert len(set(ids)) == 2
+    assert [answer['id'] for answer in answers] == ids
+    assert command['id'] == ids[-1]
+
+
+@pytest.mark.asyncio
+async def test_cancelling_a_reused_command_keeps_the_other_reply(cdp_server):
+    handler = ConnectionHandler(ws_address=cdp_server.ws_address)
+    command = {'method': BrowserMethod.GET_VERSION}
+    cdp_server.hang(command['method'])
+    sends = []
+    try:
+        for count in (1, 2):
+            sends.append(asyncio.create_task(handler.execute_command(command, timeout=10)))
+            await _wait_until(lambda n=count: len(cdp_server.received_commands) == n)
+        first, second = sends
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+
+        second_id = cdp_server.received_commands[1]['id']
+        assert command['id'] == second_id
+        assert list(handler._command_manager._pending_commands) == [second_id]
+        await cdp_server.send_raw(json.dumps({'id': second_id, 'result': {}}))
+        assert (await asyncio.wait_for(second, 2))['id'] == second_id
+    finally:
+        for send in sends:
+            send.cancel()
+        await asyncio.gather(*sends, return_exceptions=True)
+        await handler.close()
+
+
+@pytest.mark.asyncio
 async def test_concurrent_commands_get_unique_ids_and_all_resolve(cdp_server):
     handler = ConnectionHandler(ws_address=cdp_server.ws_address)
     try:
@@ -397,6 +440,23 @@ async def test_command_times_out_when_server_never_responds(cdp_server):
     try:
         with pytest.raises(CommandExecutionTimeout):
             await handler.execute_command({'method': PageMethod.NAVIGATE}, timeout=0.3)
+    finally:
+        await handler.close()
+
+
+@pytest.mark.asyncio
+async def test_partial_batch_timeout_releases_the_unanswered_command(cdp_server):
+    cdp_server.hang(PageMethod.NAVIGATE)
+    handler = ConnectionHandler(ws_address=cdp_server.ws_address)
+    try:
+        with pytest.raises(CommandExecutionTimeout):
+            await handler.execute_commands(
+                [{'method': BrowserMethod.GET_VERSION}, {'method': PageMethod.NAVIGATE}],
+                timeout=0.3,
+            )
+        assert not handler._command_manager._pending_commands
+        result = await handler.execute_command({'method': BrowserMethod.GET_VERSION})
+        assert result['result'] == {}
     finally:
         await handler.close()
 

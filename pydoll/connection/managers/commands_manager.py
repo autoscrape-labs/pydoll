@@ -46,9 +46,8 @@ class CommandsManager:
     def resolve_command(self, response_id: int, result: str):
         """Resolve pending command with its result.
 
-        A late response can arrive after the caller already timed out (its future
-        was cancelled by asyncio.wait_for) but before the command was removed.
-        Popping and checking done() avoids InvalidStateError in that window.
+        A late response can arrive after cancellation. Popping and checking
+        done() avoids InvalidStateError if the future is already settled.
         """
         future = self._pending_commands.pop(response_id, None)
         if future is not None and not future.done():
