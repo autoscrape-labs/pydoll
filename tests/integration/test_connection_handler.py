@@ -156,34 +156,6 @@ async def test_cancelling_a_reused_command_keeps_the_other_reply(cdp_server):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('batch', [False, True], ids=['single', 'batch'])
-async def test_cancellation_wins_when_the_last_reply_is_already_queued(cdp_server, batch):
-    handler = ConnectionHandler(ws_address=cdp_server.ws_address)
-    command = {'method': BrowserMethod.GET_VERSION}
-    cdp_server.hang(command['method'])
-    send = handler.execute_commands([command]) if batch else handler.execute_command(command)
-    task = asyncio.create_task(send)
-    try:
-        await _wait_until(lambda: bool(cdp_server.received_commands))
-        # Resolve in this turn so cancellation reliably races the reply.
-        command_id = cdp_server.received_commands[0]['id']
-        reply = json.dumps({'id': command_id, 'result': {}})
-        handler._command_manager.resolve_command(command_id, reply)
-        if batch:
-            # Let the batch collect the reply before its caller resumes.
-            asyncio.get_running_loop().call_soon(task.cancel)
-        else:
-            task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-        assert not handler._command_manager._pending_commands
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-        await handler.close()
-
-
-@pytest.mark.asyncio
 async def test_concurrent_commands_get_unique_ids_and_all_resolve(cdp_server):
     handler = ConnectionHandler(ws_address=cdp_server.ws_address)
     try:

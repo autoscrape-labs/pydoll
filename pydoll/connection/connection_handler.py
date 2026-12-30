@@ -435,6 +435,9 @@ class ConnectionHandler:
     ) -> list[str]:
         # On Python 3.10 and 3.11 wait_for can swallow caller cancellation
         # when the reply becomes ready in the same event loop turn.
+        # wait() yields even with a zero timeout. Only accept replies already in hand.
+        if timeout is not None and timeout <= 0 and not all(f.done() for f in futures):
+            raise asyncio.TimeoutError
         done, pending = await asyncio.wait(
             futures, timeout=timeout, return_when=asyncio.FIRST_EXCEPTION
         )
