@@ -312,3 +312,31 @@ def test_shutdown_cancels_pending_tasks_and_closes_the_loop() -> None:
     assert runtime.loop.is_closed()
     assert not runtime._thread.is_alive()
     assert run_sync(_value(6)) == 6
+
+
+@pytest.mark.parametrize('wrapper', ['wrap_handler', 'wrap_predicate'])
+def test_sync_api_rejects_async_callables_at_registration(local_mapping, wrapper):
+    class Listener:
+        async def __call__(self, event):
+            return True
+
+    wrap = getattr(local_mapping, wrapper)
+    with pytest.raises(SyncError, match='coroutine function'):
+        wrap(Listener())
+    with pytest.raises(SyncError, match='coroutine function'):
+        wrap(Listener().__call__)
+
+
+@pytest.mark.parametrize('wrapper', ['wrap_handler', 'wrap_predicate'])
+def test_sync_api_rejects_and_closes_unexpected_coroutines(local_mapping, wrapper):
+    async def callback():
+        return False
+
+    pending = callback()
+    wrapped = getattr(local_mapping, wrapper)(lambda event: pending)
+    with pytest.raises(SyncError, match='returned an awaitable'):
+        if wrapper == 'wrap_handler':
+            run_sync(run_sync(_schedule(wrapped, {})))
+        else:
+            wrapped({})
+    assert inspect.getcoroutinestate(pending) == inspect.CORO_CLOSED
