@@ -493,9 +493,9 @@ class Tab(FindElementsMixin):
     async def wait_disconnected(self) -> WebSocketConnectionClosed:
         """Wait for the current tab connection to close and return the reason.
 
-        Returns immediately if there is no live connection. This never opens a
-        connection or follows a reconnect. Cancelling the wait leaves the tab
-        and its other listeners alone.
+        Returns immediately if there is no active connection. The wait never
+        opens a connection or follows a reconnect. Cancelling it leaves the
+        connection and other waiters untouched.
         """
         return await self._connection_handler.wait_disconnected()
 

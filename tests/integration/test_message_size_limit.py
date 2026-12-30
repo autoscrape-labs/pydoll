@@ -29,6 +29,8 @@ async def test_tab_connection_closes_on_a_message_over_the_configured_limit(ci_c
         assert await _evaluate(tab, '1 + 1') == 2
         with pytest.raises(WebSocketConnectionClosed, match='max_message_size'):
             await _evaluate(tab, LARGE_STRING)
+        reason = await asyncio.wait_for(tab.wait_disconnected(), timeout=5)
+        assert 'max_message_size' in str(reason)
         assert await _evaluate(tab, '2 + 2') == 4
 
 

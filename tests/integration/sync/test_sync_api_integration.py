@@ -30,6 +30,13 @@ def options():
     return instance
 
 
+def test_wait_disconnected_returns_the_reason_after_shutdown(options):
+    with Chrome(options=options) as browser:
+        tab = browser.start()
+        tab.title()
+    assert isinstance(tab.wait_disconnected(), WebSocketConnectionClosed)
+
+
 class TestPydollSync:
     def test_browse_find_and_read(self, options):
         with Chrome(options=options) as browser:
@@ -203,10 +210,3 @@ class TestPlaywrightSync:
                 page.evaluate('() => console.log("sync", 1)')
             assert message_info.value.text == 'sync 1'
             browser.close()
-
-
-def test_sync_tab_exposes_the_disconnect_reason(ci_chrome_options):
-    with Chrome(options=ci_chrome_options) as browser:
-        tab = browser.start()
-        tab.title()
-    assert isinstance(tab.wait_disconnected(), WebSocketConnectionClosed)

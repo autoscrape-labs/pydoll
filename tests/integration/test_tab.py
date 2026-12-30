@@ -289,8 +289,9 @@ async def test_wait_disconnected_tracks_only_the_current_socket(cdp_server, fake
 
     await cdp_server.drop_connections()
     assert isinstance(await asyncio.wait_for(observer, timeout=2), WebSocketConnectionClosed)
+    previous = cdp_server.total_connections
     await fake_tab.enable_dom_events()
-    assert cdp_server.total_connections == 2
+    assert cdp_server.total_connections == previous + 1
     again = asyncio.create_task(fake_tab.wait_disconnected())
     await asyncio.sleep(0)
     assert not again.done()
