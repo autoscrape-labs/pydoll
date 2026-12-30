@@ -175,16 +175,16 @@ class EventsManager:
             return
         logger.debug('Processing event: %s', event_name)
 
-        if 'Network.requestWillBeSent' in event_name:
+        if event_name == 'Network.requestWillBeSent':
             self._update_network_logs(event_data)
 
-        if 'Page.javascriptDialogOpening' in event_name and 'params' in event_data:
+        if event_name == 'Page.javascriptDialogOpening' and 'params' in event_data:
             self.dialog = JavascriptDialogOpeningEvent(
                 method=event_name,
                 params=cast(JavascriptDialogOpeningEventParams, event_data['params']),
             )
 
-        if 'Page.javascriptDialogClosed' in event_name:
+        if event_name == 'Page.javascriptDialogClosed':
             self.dialog = JavascriptDialogOpeningEvent()  # type: ignore
 
         await self._trigger_callbacks(event_name, event_data)

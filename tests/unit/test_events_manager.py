@@ -268,3 +268,25 @@ async def test_background_exceptions_are_reported(fake_tab, caplog):
     await browser._connection_handler._events_handler.process_event({'method': 'example'})
     await _wait_until(lambda: 'broken listener' in caplog.text)
     assert 'Error in background CDP callback' in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_extra_request_info_reaches_listeners_without_polluting_request_logs():
+    manager = EventsManager()
+    seen = []
+    method = 'Network.requestWillBeSentExtraInfo'
+    manager.register_callback(method, seen.append)
+    extra = {'method': method, 'params': {'requestId': 'r1', 'headers': {}}}
+    await manager.process_event(extra)
+    assert seen == [extra]
+    assert not manager.network_logs
+
+
+@pytest.mark.asyncio
+async def test_only_the_exact_dialog_events_change_dialog_state():
+    manager = EventsManager()
+    await manager.process_event({'method': 'custom.Page.javascriptDialogOpening', 'params': {}})
+    assert not manager.dialog
+    await manager.process_event({'method': 'Page.javascriptDialogOpening', 'params': {'message': 'hi'}})
+    await manager.process_event({'method': 'Page.javascriptDialogClosedExtra'})
+    assert manager.dialog['params']['message'] == 'hi'
