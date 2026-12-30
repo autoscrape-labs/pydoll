@@ -5,7 +5,8 @@ import json
 import logging
 import math
 import os
-import shutil
+import pathlib
+import tempfile
 from abc import ABC, abstractmethod
 from contextlib import suppress
 from functools import partial
@@ -137,7 +138,9 @@ class Browser(ABC):  # noqa: PLR0904
         self._connection_handler = connection_handler or ConnectionHandler(
             self._connection_port, max_message_size=self.options.max_message_size
         )
-        self._backup_preferences_dir = ''
+        self._release_task: asyncio.Task[None] | None = None
+        self._preferences_backup: pathlib.Path | None = None
+        self._temporary_profile_arg: str | None = None
         self._tabs_opened: dict[str, Tab] = {}
         self._context_proxy_auth: dict[str, tuple[str, str]] = {}
         self._context_fingerprints: dict[str | None, 'FingerprintConfig'] = {}
@@ -157,18 +160,8 @@ class Browser(ABC):  # noqa: PLR0904
     async def __aexit__(self, exc_type, exc_val, exc_tb):
         """Async context manager exit with cleanup."""
         logger.debug('Exiting browser async context: exc_type=%s', exc_type)
-        if self._backup_preferences_dir:
-            logger.debug('Restoring backup preferences directory: %s', self._backup_preferences_dir)
-            user_data_dir = self._get_user_data_dir()
-            if user_data_dir:
-                shutil.copy2(
-                    self._backup_preferences_dir,
-                    os.path.join(user_data_dir, 'Default', 'Preferences'),
-                )
         with suppress(BrowserNotRunning):
             await self.stop()
-
-        await self._close_connections()
 
     async def connect(self, ws_address: str) -> Tab:
         """
@@ -213,9 +206,14 @@ class Browser(ABC):  # noqa: PLR0904
                 The message carries the exit code and the last lines the browser
                 wrote to stderr, which is where Chrome explains what went wrong.
         """
-        if self._browser_process_manager.was_launched() and (
-            self._browser_process_manager.exit_code() is None
-        ):
+        # A browser may have exited without stop(). Finish its cleanup before
+        # another launch can replace the original backup.
+        has_profile = (
+            self._preferences_backup is not None or self._temporary_profile_arg is not None
+        )
+        if has_profile and not self._has_live_child():
+            await self._release_browser()
+        if self._has_live_child():
             raise FailedToStartBrowser(
                 'The browser is already running; call stop() before starting it again'
             )
@@ -228,12 +226,10 @@ class Browser(ABC):  # noqa: PLR0904
         binary_location = self.options.binary_location or self._get_default_binary_location()
         logger.debug('Resolved binary location: %s', binary_location)
 
-        self._setup_user_dir()
-        logger.debug('User data directory configured')
-        proxy_config = self._proxy_manager.get_proxy_credentials()
-
-        logger.info('Starting browser process on port %s', self._connection_port)
         try:
+            self._setup_user_dir()
+            proxy_config = self._proxy_manager.get_proxy_credentials()
+            logger.info('Starting browser process on port %s', self._connection_port)
             self._browser_process_manager.start_browser_process(
                 binary_location, self._connection_port, self.options.arguments
             )
@@ -303,7 +299,10 @@ class Browser(ABC):  # noqa: PLR0904
         caller is cancelled meanwhile (a timeout, a second Ctrl-C), so it
         always finishes; the cancellation is raised once it has.
         """
-        release = asyncio.ensure_future(self._end_process_and_connections())
+        # Concurrent stops share the same process shutdown and profile restore.
+        if self._release_task is None or self._release_task.done():
+            self._release_task = asyncio.create_task(self._end_process_and_connections())
+        release = self._release_task
         cancelled = False
         while not release.done():
             try:
@@ -327,7 +326,25 @@ class Browser(ABC):  # noqa: PLR0904
             try:
                 await self._close_connections()
             finally:
-                await loop.run_in_executor(None, self._temp_directory_manager.cleanup)
+                await loop.run_in_executor(None, self._cleanup_profile)
+
+    def _has_live_child(self) -> bool:
+        process = self._browser_process_manager
+        return process.was_launched() and process.exit_code() is None
+
+    def _cleanup_profile(self) -> None:
+        """Restore the caller's preferences after the browser's final write."""
+        try:
+            backup = self._preferences_backup
+            if backup is not None and not self._has_live_child():
+                backup.replace(backup.with_name('Preferences'))
+                self._preferences_backup = None
+        finally:
+            argument = self._temporary_profile_arg
+            if argument is not None and argument in self.options.arguments:
+                self.options.arguments.remove(argument)
+            self._temporary_profile_arg = None
+            self._temp_directory_manager.cleanup()
 
     async def _close_connections(self) -> None:
         """Close the connection of every Tab handed out, then the browser-level one.
@@ -1289,7 +1306,8 @@ class Browser(ABC):  # noqa: PLR0904
         elif not user_data_dir:
             temp_dir = self._temp_directory_manager.create_temp_dir()
             # For all browsers, use a temporary directory
-            self.options.arguments.append(f'--user-data-dir={temp_dir.name}')
+            self._temporary_profile_arg = f'--user-data-dir={temp_dir.name}'
+            self.options.arguments.append(self._temporary_profile_arg)
             if self.options.browser_preferences:
                 self._set_browser_preferences_in_temp_dir(temp_dir)
         logger.debug('User dir setup complete: %s', self._get_user_data_dir())
@@ -1304,35 +1322,30 @@ class Browser(ABC):  # noqa: PLR0904
         logger.debug('Wrote browser preferences to temp user dir')
 
     def _set_browser_preferences_in_user_data_dir(self, user_data_dir: str):
-        """
-        Set browser preferences in the user data directory.
-
-        This function will:
-        1. Create a backup of the existing Preferences file if it exists
-        2. Create Default directory if it doesn't exist
-        3. Write the new preferences to the Preferences file
-
-        Args:
-            user_data_dir: Path to the user data directory
-        """
-        default_dir = os.path.join(user_data_dir, 'Default')
-        os.makedirs(default_dir, exist_ok=True)
-
-        preferences_path = os.path.join(default_dir, 'Preferences')
-        self._backup_preferences_dir = os.path.join(default_dir, 'Preferences.backup')
-
-        if os.path.exists(preferences_path):
-            # Backup existing Preferences file
-            shutil.copy2(preferences_path, self._backup_preferences_dir)
-
+        """Keep a private backup only if the profile already has preferences."""
+        default_dir = pathlib.Path(user_data_dir) / 'Default'
+        default_dir.mkdir(parents=True, exist_ok=True)
+        preferences_path = default_dir / 'Preferences'
         preferences = {}
-        if os.path.exists(preferences_path):
+        if preferences_path.exists():
+            with tempfile.NamedTemporaryFile(
+                dir=default_dir, prefix='Preferences.', delete=False
+            ) as tmp:
+                backup = pathlib.Path(tmp.name)
+            try:
+                # Preserve the original directory entry, including links and permissions.
+                preferences_path.replace(backup)
+            except BaseException:
+                backup.unlink(missing_ok=True)
+                raise
+            self._preferences_backup = backup
             with suppress(json.JSONDecodeError):
-                with open(preferences_path, 'r', encoding='utf-8') as preferences_file:
-                    preferences = json.load(preferences_file)
+                preferences = json.loads(backup.read_text(encoding='utf-8'))
         preferences.update(self.options.browser_preferences)
-        with open(preferences_path, 'w', encoding='utf-8') as json_file:
-            json.dump(preferences, json_file, indent=2)
+        content = json.dumps(preferences, indent=2)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        with os.fdopen(os.open(preferences_path, flags, 0o600), 'w', encoding='utf-8') as output:
+            output.write(content)
         logger.debug('Updated browser preferences in user data dir: %s', preferences_path)
 
     def _get_user_data_dir(self) -> str | None:

@@ -106,3 +106,13 @@ def test_handle_cleanup_error_swallows_persistently_locked_chrome_file():
         '/profile/CrashpadMetrics-active.pma',
         (PermissionError, PermissionError(), None),
     )
+
+
+def test_repeated_cleanup_leaves_a_reused_path_alone(tmp_path):
+    manager = TempDirectoryManager(temp_dir_factory=lambda: tempfile.TemporaryDirectory(dir=tmp_path))
+    profile = manager.create_temp_dir().name
+    manager.cleanup()
+    os.mkdir(profile)
+
+    manager.cleanup()
+    assert os.path.isdir(profile)
