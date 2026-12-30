@@ -204,10 +204,16 @@ class EventsManager:
             if entry['temporary']:
                 self.remove_callback(cb_id)
 
-            result = None
+            callback = entry['callback']
             try:
-                callback = entry['callback']
-                result = callback(event_data)
+                try:
+                    result = callback(event_data)
+                except asyncio.CancelledError:
+                    # A synchronous listener can read a cancelled future. Once we
+                    # await its result, cancellation must propagate to the worker.
+                    logger.error('Callback %s raised CancelledError', cb_id)
+                    continue
+
                 if not inspect.isawaitable(result):
                     continue
                 if isinstance(callback, BackgroundCallback):
@@ -222,11 +228,5 @@ class EventsManager:
                         result.result()
                 else:
                     await result
-            except asyncio.CancelledError:
-                # stop() detaches the worker before cancelling it. A callback
-                # reading or awaiting a cancelled future must not kill a live worker.
-                if result is not None and asyncio.current_task() is not self._worker_task:
-                    raise
-                logger.error('Callback %s raised CancelledError', cb_id)
             except Exception:
                 logger.exception('Error in callback %s', cb_id)

@@ -215,6 +215,40 @@ async def test_worker_survives_awaiting_cancelled_future_but_stops_during_a_wait
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('form', ['coroutine', 'future'])
+async def test_direct_worker_cancellation_stops_ordered_dispatch(form):
+    """Loop shutdown cancels the worker directly, without first calling stop()."""
+    manager = EventsManager()
+    started = asyncio.Event()
+    pending = asyncio.get_running_loop().create_future()
+    received = []
+
+    async def wait(event):
+        started.set()
+        await pending
+
+    def return_future(event):
+        started.set()
+        return pending
+
+    manager.register_callback('test', wait if form == 'coroutine' else return_future)
+    manager.register_callback('test', received.append)
+    manager.start()
+    worker = manager._worker_task
+    assert worker is not None
+    try:
+        manager.enqueue_event({'method': 'test'})
+        await asyncio.wait_for(started.wait(), 1)
+        worker.cancel()
+        await asyncio.wait({worker}, timeout=1)
+        assert worker.cancelled()
+        assert pending.cancelled()
+        assert not received
+    finally:
+        await manager.stop()
+
+
+@pytest.mark.asyncio
 async def test_removed_listeners_are_not_called_from_a_stale_snapshot():
     manager = EventsManager()
     seen = []
