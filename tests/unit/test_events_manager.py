@@ -215,7 +215,7 @@ async def test_worker_survives_awaiting_cancelled_future_but_stops_during_a_wait
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('form', ['coroutine', 'future'])
+@pytest.mark.parametrize('form', ['coroutine', 'future', 'task'])
 async def test_direct_worker_cancellation_stops_ordered_dispatch(form):
     """Loop shutdown cancels the worker directly, without first calling stop()."""
     manager = EventsManager()
@@ -231,7 +231,12 @@ async def test_direct_worker_cancellation_stops_ordered_dispatch(form):
         started.set()
         return pending
 
-    manager.register_callback('test', wait if form == 'coroutine' else return_future)
+    callbacks = {
+        'coroutine': wait,
+        'future': return_future,
+        'task': lambda event: asyncio.create_task(wait(event)),
+    }
+    manager.register_callback('test', callbacks[form])
     manager.register_callback('test', received.append)
     manager.start()
     worker = manager._worker_task
@@ -246,6 +251,21 @@ async def test_direct_worker_cancellation_stops_ordered_dispatch(form):
         assert not received
     finally:
         await manager.stop()
+
+
+@pytest.mark.asyncio
+async def test_a_task_from_direct_dispatch_cannot_detach_an_unrelated_worker():
+    manager = EventsManager()
+    manager.register_callback('stop', lambda event: asyncio.create_task(manager.stop()))
+    manager.start()
+    worker = manager._worker_task
+    assert worker is not None
+    try:
+        await manager.process_event({'method': 'stop'})
+        assert worker.cancelled()
+    finally:
+        worker.cancel()
+        await asyncio.wait({worker})
 
 
 @pytest.mark.asyncio

@@ -47,6 +47,7 @@ class EventsManager:
         self.dialog = JavascriptDialogOpeningEvent()  # type: ignore
         self._event_queue: asyncio.Queue = asyncio.Queue()
         self._worker_task: asyncio.Task | None = None
+        self._worker_listeners: set[asyncio.Future[Any]] = set()
         logger.info('EventsManager initialized')
         logger.debug('Initial state: callbacks=0, logs=0, dialog=empty')
 
@@ -59,6 +60,8 @@ class EventsManager:
         receive loop's finally block, so the worker can never outlive the socket.
         """
         if self._worker_task is None or self._worker_task.done():
+            # A detached listener can still be unwinding when a new connection starts.
+            self._worker_listeners = set()
             self._worker_task = asyncio.create_task(self._process_event_queue())
 
     def enqueue_event(self, event_data: CDPEvent[Any]) -> None:
@@ -75,8 +78,11 @@ class EventsManager:
         self._worker_task = None
         self._clear_queue()
 
+    def _belongs_to_worker(self, task: asyncio.Future[Any] | None) -> bool:
+        return task is not None and (task is self._worker_task or task in self._worker_listeners)
+
     def detach_current_worker(self) -> None:
-        if self._worker_task is asyncio.current_task():
+        if self._belongs_to_worker(asyncio.current_task()):
             self._worker_task = None
 
     async def stop(self) -> None:
@@ -196,6 +202,24 @@ class EventsManager:
         if not future.cancelled() and (error := future.exception()) is not None:
             logger.error('Error in background CDP callback', exc_info=error)
 
+    async def _await_listener_future(self, future: asyncio.Future[Any]) -> None:
+        # A returned task may close its own connection. Let it detach the worker
+        # just like an inline coroutine, including during nested event dispatch.
+        current = asyncio.current_task()
+        listeners = self._worker_listeners if self._belongs_to_worker(current) else None
+        if future is current or (listeners is not None and self._belongs_to_worker(future)):
+            raise RuntimeError('An event callback cannot await its own dispatch')
+        if listeners is not None:
+            listeners.add(future)
+        try:
+            # Isolate cancellation of the result while propagating caller cancellation.
+            await asyncio.gather(future, return_exceptions=True)
+            if not future.cancelled():
+                future.result()
+        finally:
+            if listeners is not None:
+                listeners.remove(future)
+
     async def _trigger_callbacks(self, event_name: str, event_data: CDPEvent[Any]) -> None:
         """Call each matching listener once and await ordered callbacks in place."""
         for cb_id, entry in list(self._event_callbacks.items()):
@@ -221,11 +245,7 @@ class EventsManager:
                     self._pending_callbacks.add(future)
                     future.add_done_callback(self._callback_done)
                 elif asyncio.isfuture(result):
-                    # A returned future may be cancelled independently of this
-                    # dispatch. Caller cancellation still propagates through gather.
-                    await asyncio.gather(result, return_exceptions=True)
-                    if not result.cancelled():
-                        result.result()
+                    await self._await_listener_future(result)
                 else:
                     await result
             except Exception:
