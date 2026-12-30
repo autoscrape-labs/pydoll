@@ -222,7 +222,7 @@ class ConnectionHandler:
             )
             start = asyncio.get_running_loop().time()
             await ws.send(command_str)
-            response: str = await asyncio.wait_for(future, timeout)
+            (response,) = await self._wait_for_answers([future], timeout)
             elapsed = asyncio.get_running_loop().time() - start
             logger.debug('Command completed: id=%s in %.3fs', command.get('id'), elapsed)
             response_data = json.loads(response)
@@ -415,7 +415,7 @@ class ConnectionHandler:
             ws = self._current_connection()
             for payload in payloads:
                 await ws.send(payload)
-            responses: list[str] = await asyncio.wait_for(asyncio.gather(*futures), timeout)
+            responses = await self._wait_for_answers(futures, timeout)
         except asyncio.TimeoutError:
             self._forget_batch(commands, futures)
             logger.error('Batch of %d commands timed out after %ss', len(commands), timeout)
@@ -428,6 +428,22 @@ class ConnectionHandler:
             self._forget_batch(commands, futures)
             raise
         return self._batch_results(commands, responses)
+
+    @staticmethod
+    async def _wait_for_answers(
+        futures: Sequence[asyncio.Future[str]], timeout: float
+    ) -> list[str]:
+        # On Python 3.10 and 3.11 wait_for can swallow caller cancellation
+        # when the reply becomes ready in the same event loop turn.
+        done, pending = await asyncio.wait(
+            futures, timeout=timeout, return_when=asyncio.FIRST_EXCEPTION
+        )
+        if pending:
+            # Propagate an early failure before treating pending replies as a timeout.
+            for future in done:
+                future.result()
+            raise asyncio.TimeoutError
+        return [future.result() for future in futures]
 
     def _forget_command(self, command: Command, future: asyncio.Future) -> None:
         # Only registered commands reach the cleanup paths.
