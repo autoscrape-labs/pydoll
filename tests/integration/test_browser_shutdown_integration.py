@@ -26,7 +26,8 @@ from tests.browser_options import ci_options
 def _profile_of(browser: Chrome) -> str:
     """The --user-data-dir start() created for the browser."""
     prefix = '--user-data-dir='
-    return next(arg[len(prefix) :] for arg in browser.options.arguments if arg.startswith(prefix))
+    command = browser._browser_process_manager._process.args
+    return next(arg[len(prefix) :] for arg in command if arg.startswith(prefix))
 
 
 @pytest.mark.asyncio
@@ -221,3 +222,17 @@ async def test_the_same_browser_starts_again_on_its_port_after_stop(ci_chrome_op
 
     assert response['result']['result']['value'] == 2
 
+
+@pytest.mark.asyncio
+async def test_restarting_uses_a_new_temporary_profile(ci_chrome_options):
+    browser = Chrome(options=ci_chrome_options)
+    async with browser:
+        await browser.start()
+        first = _profile_of(browser)
+    assert not os.path.isdir(first)
+
+    async with browser:
+        await browser.start()
+        second = _profile_of(browser)
+        assert second != first
+    assert not os.path.isdir(second)

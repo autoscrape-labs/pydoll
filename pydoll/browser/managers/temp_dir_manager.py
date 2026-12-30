@@ -100,7 +100,8 @@ class TempDirectoryManager:
         Uses custom error handler for browser-specific file lock issues.
         Continues cleanup even if some files resist deletion.
         """
-        for temp_dir in self._temp_dirs:
+        while self._temp_dirs:
+            temp_dir = self._temp_dirs.pop()
             logger.info(f'Cleaning up temp directory: {temp_dir.name}')
             try:
                 shutil.rmtree(temp_dir.name, onerror=self.handle_cleanup_error)

@@ -41,7 +41,6 @@ import json
 import math
 import os
 import pathlib
-import shutil
 import tempfile
 from abc import ABC, abstractmethod
 from contextlib import suppress
@@ -76,6 +75,7 @@ from pydoll.browser.options import Options
 import base64 as _b64
 import contextlib
 import io
+import shutil
 import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
