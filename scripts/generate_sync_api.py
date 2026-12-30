@@ -351,19 +351,22 @@ def _call_args(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     for index, argument in enumerate(positional):
         if index == 0 and argument.arg in {'self', 'cls'}:
             continue
-        value = _wrap(argument.arg)
+        value = _wrap(argument)
         by_position = argument in args.posonlyargs or args.vararg is not None
         parts.append(value if by_position else f'{argument.arg}={value}')
     if args.vararg:
         parts.append(_wrap_varargs(args.vararg.arg))
     for argument in args.kwonlyargs:
-        parts.append(f'{argument.arg}={_wrap(argument.arg)}')
+        parts.append(f'{argument.arg}={_wrap(argument)}')
     if args.kwarg:
         parts.append(_wrap_kwargs(args.kwarg.arg))
     return ', '.join(parts)
 
 
-def _wrap(name: str) -> str:
+def _wrap(argument: ast.arg) -> str:
+    name = argument.arg
+    if isinstance(argument.annotation, ast.Name) and argument.annotation.id == 'CDPCallback':
+        return f'mapping.wrap_cdp_callback({name})'
     if name in HANDLER_PARAMS:
         return f'mapping.wrap_handler({name})'
     if name in PREDICATE_PARAMS:
@@ -479,12 +482,10 @@ def _return_line(expression: str) -> str:
 
 def _call_args_static(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     args = node.args
-    parts = [
-        f'{argument.arg}={_wrap(argument.arg)}' for argument in [*args.posonlyargs, *args.args]
-    ]
+    parts = [f'{argument.arg}={_wrap(argument)}' for argument in [*args.posonlyargs, *args.args]]
     if args.vararg:
         parts.append(_wrap_varargs(args.vararg.arg))
-    parts.extend(f'{argument.arg}={_wrap(argument.arg)}' for argument in args.kwonlyargs)
+    parts.extend(f'{argument.arg}={_wrap(argument)}' for argument in args.kwonlyargs)
     if args.kwarg:
         parts.append(_wrap_kwargs(args.kwarg.arg))
     return ', '.join(parts)

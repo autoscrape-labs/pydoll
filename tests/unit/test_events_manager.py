@@ -290,3 +290,20 @@ async def test_only_the_exact_dialog_events_change_dialog_state():
     await manager.process_event({'method': 'Page.javascriptDialogOpening', 'params': {'message': 'hi'}})
     await manager.process_event({'method': 'Page.javascriptDialogClosedExtra'})
     assert manager.dialog['params']['message'] == 'hi'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('already_done', [True, False])
+async def test_a_cancelled_future_does_not_skip_later_callbacks(already_done):
+    manager = EventsManager()
+    received = []
+    future = asyncio.get_running_loop().create_future()
+    if already_done:
+        future.cancel()
+    else:
+        asyncio.get_running_loop().call_soon(future.cancel)
+    manager.register_callback('test', lambda event: future)
+    manager.register_callback('test', received.append)
+
+    await manager.process_event({'method': 'test'})
+    assert received == [{'method': 'test'}]

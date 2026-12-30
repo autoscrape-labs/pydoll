@@ -2049,11 +2049,12 @@ class Tab(FindElementsMixin):
         """
         Register CDP event listener.
 
-        Callbacks run inline. Awaitable results run in the background.
+        The async API runs awaitable results in the background.
+        The sync API requires a plain function.
 
         Args:
             event_name: CDP event name (e.g., 'Page.loadEventFired').
-            callback: Function called on event (sync or async).
+            callback: Function that receives the event payload.
             temporary: Remove after first invocation.
 
         Returns:

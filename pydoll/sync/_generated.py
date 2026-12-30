@@ -456,11 +456,12 @@ class Chrome(SyncBase):
         """
         Register CDP event listener at browser level.
 
-        Callbacks run inline. Awaitable results run in the background. Affects all pages/targets.
+        The listener applies to all pages and targets. The async API runs
+        awaitable results in the background. The sync API requires a plain function.
 
         Args:
             event_name: CDP event name (e.g., "Network.responseReceived").
-            callback: Function called on event (sync or async).
+            callback: Function that receives the event payload.
             temporary: Remove after first invocation.
 
         Returns:
@@ -469,7 +470,7 @@ class Chrome(SyncBase):
         Note:
             For page-specific events, use Tab.on() instead.
         """
-        return mapping.from_impl(self._run(self._impl.on(event_name=mapping.to_impl(event_name), callback=mapping.wrap_handler(callback), temporary=mapping.to_impl(temporary))))
+        return mapping.from_impl(self._run(self._impl.on(event_name=mapping.to_impl(event_name), callback=mapping.wrap_cdp_callback(callback), temporary=mapping.to_impl(temporary))))
 
     def remove_callback(self, callback_id: int):
         """Remove callback from browser."""
@@ -813,11 +814,12 @@ class Edge(SyncBase):
         """
         Register CDP event listener at browser level.
 
-        Callbacks run inline. Awaitable results run in the background. Affects all pages/targets.
+        The listener applies to all pages and targets. The async API runs
+        awaitable results in the background. The sync API requires a plain function.
 
         Args:
             event_name: CDP event name (e.g., "Network.responseReceived").
-            callback: Function called on event (sync or async).
+            callback: Function that receives the event payload.
             temporary: Remove after first invocation.
 
         Returns:
@@ -826,7 +828,7 @@ class Edge(SyncBase):
         Note:
             For page-specific events, use Tab.on() instead.
         """
-        return mapping.from_impl(self._run(self._impl.on(event_name=mapping.to_impl(event_name), callback=mapping.wrap_handler(callback), temporary=mapping.to_impl(temporary))))
+        return mapping.from_impl(self._run(self._impl.on(event_name=mapping.to_impl(event_name), callback=mapping.wrap_cdp_callback(callback), temporary=mapping.to_impl(temporary))))
 
     def remove_callback(self, callback_id: int):
         """Remove callback from browser."""
@@ -1591,11 +1593,12 @@ class Tab(SyncBase):
         """
         Register CDP event listener.
 
-        Callbacks run inline. Awaitable results run in the background.
+        The async API runs awaitable results in the background.
+        The sync API requires a plain function.
 
         Args:
             event_name: CDP event name (e.g., 'Page.loadEventFired').
-            callback: Function called on event (sync or async).
+            callback: Function that receives the event payload.
             temporary: Remove after first invocation.
 
         Returns:
@@ -1604,7 +1607,7 @@ class Tab(SyncBase):
         Note:
             Corresponding domain must be enabled before events fire.
         """
-        return mapping.from_impl(self._run(self._impl.on(event_name=mapping.to_impl(event_name), callback=mapping.wrap_handler(callback), temporary=mapping.to_impl(temporary))))
+        return mapping.from_impl(self._run(self._impl.on(event_name=mapping.to_impl(event_name), callback=mapping.wrap_cdp_callback(callback), temporary=mapping.to_impl(temporary))))
 
     def remove_callback(self, callback_id: int):
         """Remove callback from tab."""

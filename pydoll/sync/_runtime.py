@@ -17,6 +17,7 @@ import asyncio
 import atexit
 import concurrent.futures
 import contextlib
+import functools
 import inspect
 import logging
 import os
@@ -193,6 +194,8 @@ def run_sync(awaitable: Any, timeout: float | None = None) -> Any:
 
 
 def _check_sync_callback(handler: Any) -> None:
+    while isinstance(handler, functools.partial):
+        handler = handler.func
     if inspect.iscoroutinefunction(handler) or inspect.iscoroutinefunction(
         getattr(handler, '__call__', None)
     ):
@@ -204,7 +207,7 @@ def _check_sync_callback(handler: Any) -> None:
 def _sync_result(value: Any) -> Any:
     """Catch awaitables returned by otherwise synchronous callables."""
     if inspect.isawaitable(value):
-        if inspect.iscoroutine(value):
+        if inspect.iscoroutine(value) and inspect.getcoroutinestate(value) == inspect.CORO_CREATED:
             value.close()
         raise SyncError('A sync callback returned an awaitable. Use the async API instead.')
     return value
@@ -330,6 +333,15 @@ class Mapping:
         except TypeError:
             pass
         return wrapper
+
+    def wrap_cdp_callback(self, callback: Any) -> Callable[[Any], None]:
+        """The dispatcher already observes failures. Keep its future out of CDP dispatch."""
+        dispatch = self.wrap_handler(callback)
+
+        def listener(event: Any) -> None:
+            dispatch(event)
+
+        return listener
 
     def wrap_predicate(self, predicate: Any) -> Any:
         """Make a predicate see facade arguments; it runs inline on the loop thread."""

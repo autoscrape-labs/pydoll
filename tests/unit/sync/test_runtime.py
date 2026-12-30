@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import functools
 import gc
 import inspect
 import logging
@@ -214,7 +215,7 @@ def test_removed_callbacks_release_their_wrapper_and_dispatch_thread(fake_tab, f
     assert len(wrappers) == 30
     assert _cached_handlers(mapping) == handlers_before + 30
     for wrapper in wrappers:
-        run_sync(run_sync(_schedule(wrapper, {'method': 'Page.loadEventFired'})))
+        run_sync(_schedule(wrapper, {'method': 'Page.loadEventFired'}))
     assert _callback_threads() >= 30
 
     for callback_id in callback_ids:
@@ -325,6 +326,8 @@ def test_sync_api_rejects_async_callables_at_registration(local_mapping, wrapper
         wrap(Listener())
     with pytest.raises(SyncError, match='coroutine function'):
         wrap(Listener().__call__)
+    with pytest.raises(SyncError, match='coroutine function'):
+        wrap(functools.partial(Listener()))
 
 
 @pytest.mark.parametrize('wrapper', ['wrap_handler', 'wrap_predicate'])
@@ -340,3 +343,24 @@ def test_sync_api_rejects_and_closes_unexpected_coroutines(local_mapping, wrappe
         else:
             wrapped({})
     assert inspect.getcoroutinestate(pending) == inspect.CORO_CLOSED
+
+
+def test_a_failing_sync_cdp_listener_is_logged_once(caplog):
+    def explode(event):
+        raise ValueError('broken sync listener')
+
+    browser = Chrome()
+    manager = browser.impl._connection_handler._events_handler
+    callback_id = browser.on('test', explode)
+    try:
+        run_sync(manager.process_event({'method': 'test'}))
+        deadline = time.monotonic() + 2
+        while not caplog.records and time.monotonic() < deadline:
+            time.sleep(0.01)
+        # Let every done callback for this dispatch finish before counting errors.
+        run_sync(asyncio.sleep(0))
+    finally:
+        browser.remove_callback(callback_id)
+    errors = [r for r in caplog.records if r.exc_info and r.exc_info[0] is ValueError]
+    assert len(errors) == 1
+    assert 'explode' in errors[0].getMessage()

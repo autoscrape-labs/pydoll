@@ -725,11 +725,12 @@ class Browser(ABC):  # noqa: PLR0904
         """
         Register CDP event listener at browser level.
 
-        Callbacks run inline. Awaitable results run in the background. Affects all pages/targets.
+        The listener applies to all pages and targets. The async API runs
+        awaitable results in the background. The sync API requires a plain function.
 
         Args:
             event_name: CDP event name (e.g., "Network.responseReceived").
-            callback: Function called on event (sync or async).
+            callback: Function that receives the event payload.
             temporary: Remove after first invocation.
 
         Returns:

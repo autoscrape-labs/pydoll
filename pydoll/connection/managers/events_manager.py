@@ -13,8 +13,6 @@ from pydoll.protocol.page.events import (
 )
 
 if TYPE_CHECKING:
-    from typing import Callable
-
     from pydoll.protocol.network.events import RequestWillBeSentEvent
 
 logger = logging.getLogger(__name__)
@@ -25,7 +23,7 @@ MAX_NETWORK_LOGS = 10000
 class BackgroundCallback:
     """A tab or browser listener that can wait for subsequent CDP events."""
 
-    def __init__(self, callback: Callable[[Any], Any]) -> None:
+    def __init__(self, callback: CDPCallback) -> None:
         self.callback = callback
 
     def __call__(self, event: Any) -> Any:
@@ -216,6 +214,12 @@ class EventsManager:
                     future = asyncio.ensure_future(result)
                     self._pending_callbacks.add(future)
                     future.add_done_callback(self._callback_done)
+                elif asyncio.isfuture(result):
+                    # A returned future may be cancelled independently of this
+                    # dispatch. Caller cancellation still propagates through gather.
+                    await asyncio.gather(result, return_exceptions=True)
+                    if not result.cancelled():
+                        result.result()
                 else:
                     await result
             except asyncio.CancelledError:
