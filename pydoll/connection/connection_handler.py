@@ -231,19 +231,19 @@ class ConnectionHandler:
             self._crash_manager.observe_answer(command, response_data)
             return response_data
         except asyncio.TimeoutError:
-            self._command_manager.remove_pending_command(command['id'], future)
+            self._forget_command(command, future)
             logger.error(
                 f'Command timeout: id={command.get("id")}, method={command.get("method")}, '
                 f'timeout={timeout}s'
             )
             raise CommandExecutionTimeout()
         except websockets.ConnectionClosed:
-            self._command_manager.remove_pending_command(command['id'], future)
+            self._forget_command(command, future)
             await self._handle_connection_loss()
             logger.warning(f'WebSocket connection closed during command: id={command.get("id")}')
             raise WebSocketConnectionClosed()
         except BaseException:
-            self._command_manager.remove_pending_command(command['id'], future)
+            self._forget_command(command, future)
             raise
 
     def _current_connection(self) -> ClientConnection:
@@ -284,11 +284,11 @@ class ConnectionHandler:
             payload = json.dumps(command)
             await self._current_connection().send(payload)
         except websockets.ConnectionClosed:
-            self._command_manager.remove_pending_command(command['id'], future)
+            self._forget_command(command, future)
             await self._handle_connection_loss()
             raise WebSocketConnectionClosed()
         except BaseException:
-            self._command_manager.remove_pending_command(command['id'], future)
+            self._forget_command(command, future)
             raise
 
     async def _restore_enabled_domains(self) -> list[asyncio.Future]:
@@ -316,7 +316,7 @@ class ConnectionHandler:
             try:
                 await self._current_connection().send(json.dumps(enable))
             except BaseException:
-                self._command_manager.remove_pending_command(enable['id'], future)
+                self._forget_command(enable, future)
                 raise
             answers.append(future)
         return answers
@@ -429,9 +429,14 @@ class ConnectionHandler:
             raise
         return self._batch_results(commands, responses)
 
+    def _forget_command(self, command: Command, future: asyncio.Future) -> None:
+        # Only registered commands reach the cleanup paths.
+        assert 'id' in command
+        self._command_manager.remove_pending_command(command['id'], future)
+
     def _forget_batch(self, commands: Sequence[Command], futures: list[asyncio.Future]) -> None:
         for command, future in zip(commands, futures):
-            self._command_manager.remove_pending_command(command['id'], future)
+            self._forget_command(command, future)
 
     def _batch_results(
         self,
