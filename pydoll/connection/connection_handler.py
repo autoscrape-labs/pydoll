@@ -30,11 +30,11 @@ from pydoll.exceptions import (
     TargetCrashed,
     WebSocketConnectionClosed,
 )
-from pydoll.protocol.base import CDPEvent, Response
+from pydoll.protocol.base import CDPCallback, CDPEvent, Response
 from pydoll.utils import get_browser_ws_address
 
 if TYPE_CHECKING:
-    from typing import Any, AsyncGenerator, Awaitable, Callable, Coroutine
+    from typing import Any, AsyncGenerator, Callable, Coroutine
 
     from websockets.asyncio.client import connect as Connect
 
@@ -468,7 +468,7 @@ class ConnectionHandler:
     async def register_callback(
         self,
         event_name: str,
-        callback: Callable[[dict], Awaitable[None]],
+        callback: CDPCallback,
         temporary: bool = False,
     ) -> int:
         """
@@ -476,7 +476,7 @@ class ConnectionHandler:
 
         Args:
             event_name: CDP event name (e.g., 'Page.loadEventFired').
-            callback: Async function called when event occurs.
+            callback: Synchronous or asynchronous function called when the event occurs.
             temporary: If True, callback removed after first trigger.
 
         Returns:

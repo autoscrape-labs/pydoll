@@ -1,24 +1,35 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 from collections import deque
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
+from pydoll.protocol.base import CDPCallback, CDPEvent
 from pydoll.protocol.page.events import (
     JavascriptDialogOpeningEvent,
     JavascriptDialogOpeningEventParams,
 )
 
 if TYPE_CHECKING:
-    from typing import Any, Callable
+    from typing import Callable
 
-    from pydoll.protocol.base import CDPEvent
     from pydoll.protocol.network.events import RequestWillBeSentEvent
 
 logger = logging.getLogger(__name__)
 
 MAX_NETWORK_LOGS = 10000
+
+
+class BackgroundCallback:
+    """A tab or browser listener that can wait for subsequent CDP events."""
+
+    def __init__(self, callback: Callable[[Any], Any]) -> None:
+        self.callback = callback
+
+    def __call__(self, event: Any) -> Any:
+        return self.callback(event)
 
 
 class EventsManager:
@@ -33,6 +44,7 @@ class EventsManager:
         """Initialize events manager with empty state."""
         self._event_callbacks: dict[int, dict] = {}
         self._callback_id = 0
+        self._pending_callbacks: set[asyncio.Future[Any]] = set()
         self.network_logs: deque[RequestWillBeSentEvent] = deque(maxlen=MAX_NETWORK_LOGS)
         self.dialog = JavascriptDialogOpeningEvent()  # type: ignore
         self._event_queue: asyncio.Queue = asyncio.Queue()
@@ -51,7 +63,7 @@ class EventsManager:
         if self._worker_task is None or self._worker_task.done():
             self._worker_task = asyncio.create_task(self._process_event_queue())
 
-    def enqueue_event(self, event_data: CDPEvent) -> None:
+    def enqueue_event(self, event_data: CDPEvent[Any]) -> None:
         """Queue an event for ordered, non-blocking processing.
 
         Queuing is O(1) and never awaits, so a slow event callback can never
@@ -106,7 +118,7 @@ class EventsManager:
                 self._event_queue.task_done()
 
     def register_callback(
-        self, event_name: str, callback: Callable[[dict], Any], temporary: bool = False
+        self, event_name: str, callback: CDPCallback, temporary: bool = False
     ) -> int:
         """
         Register callback for specific event type.
@@ -150,7 +162,7 @@ class EventsManager:
         logger.info('All callbacks cleared')
         logger.debug('Callbacks store is now empty')
 
-    async def process_event(self, event_data: CDPEvent):
+    async def process_event(self, event_data: CDPEvent[Any]) -> None:
         """
         Process received event and trigger callbacks.
 
@@ -181,43 +193,36 @@ class EventsManager:
         """Add network event to logs (bounded deque keeps the last MAX_NETWORK_LOGS)."""
         self.network_logs.append(event_data)
 
-    @staticmethod
-    def _call_sync_callback(
-        cb_id: int, callback: Callable[[CDPEvent], object], event_data: CDPEvent
-    ):
-        """Run a synchronous callback, keeping a ``CancelledError`` it raises from
-        escaping as the worker's own cancellation.
+    def _callback_done(self, future: asyncio.Future[Any]) -> None:
+        self._pending_callbacks.discard(future)
+        if not future.cancelled() and (error := future.exception()) is not None:
+            logger.error('Error in background CDP callback', exc_info=error)
 
-        A plain function cannot be the target of a task cancellation, so a
-        ``CancelledError`` here comes from the callback itself, typically from
-        reading a future that ``asyncio.wait_for`` already cancelled. Letting it
-        propagate would kill the event worker and stall every later event until
-        the socket reconnects, so it is logged like any other callback error.
-        """
-        try:
-            callback(event_data)
-        except asyncio.CancelledError:
-            logger.error('Callback %s raised CancelledError (a cancelled future was read)', cb_id)
+    async def _trigger_callbacks(self, event_name: str, event_data: CDPEvent[Any]) -> None:
+        """Call each matching listener once and await ordered callbacks in place."""
+        for cb_id, entry in list(self._event_callbacks.items()):
+            if entry['event'] != event_name or cb_id not in self._event_callbacks:
+                continue
+            if entry['temporary']:
+                self.remove_callback(cb_id)
 
-    async def _trigger_callbacks(self, event_name: str, event_data: CDPEvent):
-        """Trigger all registered callbacks for event, removing temporary ones."""
-        callbacks_to_remove = []
-
-        for cb_id, cb_data in list(self._event_callbacks.items()):
-            if cb_data['event'] == event_name:
-                try:
-                    if asyncio.iscoroutinefunction(cb_data['callback']):
-                        await cb_data['callback'](event_data)
-                    else:
-                        self._call_sync_callback(cb_id, cb_data['callback'], event_data)
-                except Exception as e:
-                    logger.error('Error in callback %s: %s', cb_id, e)
-
-                if cb_data['temporary']:
-                    callbacks_to_remove.append(cb_id)
-
-        for cb_id in callbacks_to_remove:
-            self.remove_callback(cb_id)
-        logger.debug(
-            "Triggered callbacks for '%s'. Removed temporaries: %s", event_name, callbacks_to_remove
-        )
+            result = None
+            try:
+                callback = entry['callback']
+                result = callback(event_data)
+                if not inspect.isawaitable(result):
+                    continue
+                if isinstance(callback, BackgroundCallback):
+                    future = asyncio.ensure_future(result)
+                    self._pending_callbacks.add(future)
+                    future.add_done_callback(self._callback_done)
+                else:
+                    await result
+            except asyncio.CancelledError:
+                # stop() detaches the worker before cancelling it. A callback
+                # reading or awaiting a cancelled future must not kill a live worker.
+                if result is not None and asyncio.current_task() is not self._worker_task:
+                    raise
+                logger.error('Callback %s raised CancelledError', cb_id)
+            except Exception:
+                logger.exception('Error in callback %s', cb_id)

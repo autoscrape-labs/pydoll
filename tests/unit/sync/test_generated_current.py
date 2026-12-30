@@ -18,7 +18,8 @@ import pytest
 
 from pydoll.interactions.keyboard import Keyboard as KeyboardImpl
 from pydoll.playwright import sync_api
-from pydoll.sync import Chrome, Keyboard, Mouse, Scroll, Tab
+from pydoll.protocol.base import CDPCallback
+from pydoll.sync import Chrome, Edge, Keyboard, Mouse, Scroll, Tab
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -103,11 +104,24 @@ def test_sync_facades_do_not_advertise_async_callbacks(index: int) -> None:
     assert offenders == []
 
 
-def test_on_keeps_a_typed_signature_when_only_the_sync_overload_remains() -> None:
-    parameters = inspect.signature(Tab.on).parameters
-    assert parameters['event_name'].annotation == 'str'
-    assert parameters['callback'].annotation == 'Callable[[dict], Any]'
-    assert inspect.signature(Tab.on).return_annotation == 'int'
+@pytest.mark.parametrize('facade', [Tab, Chrome, Edge])
+def test_on_preserves_the_cdp_callback_type(facade: type) -> None:
+    assert typing.get_type_hints(facade.on) == {
+        'event_name': str,
+        'callback': CDPCallback,
+        'temporary': bool,
+        'return': int,
+    }
+
+
+def test_generator_distinguishes_sync_and_async_callback_overloads() -> None:
+    generator = _load_generator()
+    sync, async_ = ast.parse(
+        'def on(callback: Callable[[dict], Any]): ...\n'
+        'def on(callback: Callable[[dict], Awaitable[Any]]): ...'
+    ).body
+    assert not generator._takes_async_callback(sync)
+    assert generator._takes_async_callback(async_)
 
 
 def test_enter_returns_what_aenter_returns() -> None:

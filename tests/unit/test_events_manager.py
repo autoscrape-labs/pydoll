@@ -162,3 +162,109 @@ async def test_worker_survives_a_sync_callback_that_reads_a_cancelled_future():
         assert not manager._worker_task.done()
     finally:
         await manager.stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('form', ['async-call', 'function', 'future'])
+async def test_ordered_callbacks_await_results_once(form):
+    manager = EventsManager()
+    seen = []
+
+    class Recorder:
+        async def __call__(self, event):
+            await asyncio.sleep(0)
+            seen.append('first')
+
+    record = Recorder()
+    handlers = {
+        'async-call': record,
+        'function': lambda event: record(event),
+        'future': lambda event: asyncio.create_task(record(event)),
+    }
+    manager.register_callback('test', handlers[form], temporary=True)
+    manager.register_callback('test', lambda event: seen.append('second'))
+    await manager.process_event({'method': 'test'})
+    await manager.process_event({'method': 'test'})
+    assert seen == ['first', 'second', 'second']
+
+
+@pytest.mark.asyncio
+async def test_worker_survives_awaiting_cancelled_future_but_stops_during_a_wait():
+    manager = EventsManager()
+    cancelled = asyncio.get_running_loop().create_future()
+    cancelled.cancel()
+    started = asyncio.Event()
+    stopped = asyncio.Event()
+
+    async def wait(event):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    manager.register_callback('test', lambda event: cancelled)
+    manager.register_callback('test', wait)
+    manager.start()
+    manager.enqueue_event({'method': 'test'})
+    try:
+        await asyncio.wait_for(started.wait(), 1)
+    finally:
+        await asyncio.wait_for(manager.stop(), 1)
+    assert stopped.is_set()
+
+
+@pytest.mark.asyncio
+async def test_removed_listeners_are_not_called_from_a_stale_snapshot():
+    manager = EventsManager()
+    seen = []
+    manager.register_callback('test', lambda event: manager.remove_callback(second))
+    second = manager.register_callback('test', seen.append)
+    await manager.process_event({'method': 'test'})
+    assert seen == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('target', ['tab', 'browser'])
+@pytest.mark.parametrize('form', ['async-call', 'function', 'async-def', 'future'])
+async def test_public_listeners_do_not_hold_up_the_next_event(fake_tab, target, form):
+    owner = fake_tab if target == 'tab' else fake_tab._browser
+    manager = fake_tab._browser._connection_handler._events_handler
+    owner._connection_handler = fake_tab._browser._connection_handler
+    next_event = asyncio.Event()
+    completed = asyncio.Event()
+    seen = []
+
+    class Listener:
+        async def __call__(self, event):
+            await next_event.wait()
+            seen.append(event)
+            completed.set()
+
+    listener = Listener()
+    handlers = {
+        'async-call': listener,
+        'async-def': listener.__call__,
+        'function': lambda event: listener(event),
+        'future': lambda event: asyncio.create_task(listener(event)),
+    }
+    await owner.on('first', handlers[form], temporary=True)
+    await owner.on('second', lambda event: next_event.set())
+    first = {'method': 'first'}
+    await asyncio.wait_for(manager.process_event(first), 1)
+    await manager.process_event(first)
+    await manager.process_event({'method': 'second'})
+    await asyncio.wait_for(completed.wait(), 1)
+    assert seen == [first]
+
+
+@pytest.mark.asyncio
+async def test_background_exceptions_are_reported(fake_tab, caplog):
+    async def fail(event):
+        raise ValueError('broken listener')
+
+    browser = fake_tab._browser
+    await browser.on('example', fail)
+    await browser._connection_handler._events_handler.process_event({'method': 'example'})
+    await _wait_until(lambda: 'broken listener' in caplog.text)
+    assert 'Error in background CDP callback' in caplog.text

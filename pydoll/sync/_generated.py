@@ -44,12 +44,14 @@ import shutil
 from abc import ABC, abstractmethod
 from contextlib import suppress
 from functools import partial
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, overload
+from typing import TYPE_CHECKING, Any, Awaitable, Callable
 from urllib.parse import urlsplit, urlunsplit
 from pydoll.browser.managers import BrowserProcessManager, ProxyManager, TempDirectoryManager
 from pydoll.commands import BrowserCommands, EmulationCommands, FetchCommands, RuntimeCommands, StorageCommands, TargetCommands
 from pydoll.connection import ConnectionHandler
+from pydoll.connection.managers.events_manager import BackgroundCallback
 from pydoll.exceptions import BrowserNotRunning, CommandFailed, FailedToStartBrowser, InvalidConnectionPort, InvalidWebSocketAddress, MissingTargetOrWebSocket, NoValidTabFound, PydollException
+from pydoll.protocol.base import CDPCallback
 from pydoll.protocol.browser.types import DownloadBehavior
 from pydoll.protocol.fetch.events import FetchEvent
 from pydoll.protocol.fetch.types import AuthChallengeResponseType
@@ -78,7 +80,7 @@ import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from tempfile import mkdtemp
-from typing import TYPE_CHECKING, Any, AsyncGenerator, Awaitable, Callable, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Any, AsyncGenerator, Awaitable, Callable, TypeVar, cast
 import aiofiles
 from pydoll.browser.fingerprint_applier import FingerprintApplier
 from pydoll.commands import DomCommands, FetchCommands, NetworkCommands, PageCommands, RuntimeCommands, StorageCommands, TargetCommands
@@ -450,11 +452,11 @@ class Chrome(SyncBase):
         """Reset all permissions to defaults and restore prompting behavior."""
         return mapping.from_impl(self._run(self._impl.reset_permissions(browser_context_id=mapping.to_impl(browser_context_id))))
 
-    def on(self, event_name: str, callback: Callable[[Any], Any], temporary: bool=False) -> int:
+    def on(self, event_name: str, callback: CDPCallback, temporary: bool=False) -> int:
         """
         Register CDP event listener at browser level.
 
-        Callback runs in background task to prevent blocking. Affects all pages/targets.
+        Callbacks run inline. Awaitable results run in the background. Affects all pages/targets.
 
         Args:
             event_name: CDP event name (e.g., "Network.responseReceived").
@@ -467,7 +469,7 @@ class Chrome(SyncBase):
         Note:
             For page-specific events, use Tab.on() instead.
         """
-        return mapping.from_impl(self._run(cast('Any', self._impl).on(event_name=mapping.to_impl(event_name), callback=mapping.wrap_handler(callback), temporary=mapping.to_impl(temporary))))
+        return mapping.from_impl(self._run(self._impl.on(event_name=mapping.to_impl(event_name), callback=mapping.wrap_handler(callback), temporary=mapping.to_impl(temporary))))
 
     def remove_callback(self, callback_id: int):
         """Remove callback from browser."""
@@ -807,11 +809,11 @@ class Edge(SyncBase):
         """Reset all permissions to defaults and restore prompting behavior."""
         return mapping.from_impl(self._run(self._impl.reset_permissions(browser_context_id=mapping.to_impl(browser_context_id))))
 
-    def on(self, event_name: str, callback: Callable[[Any], Any], temporary: bool=False) -> int:
+    def on(self, event_name: str, callback: CDPCallback, temporary: bool=False) -> int:
         """
         Register CDP event listener at browser level.
 
-        Callback runs in background task to prevent blocking. Affects all pages/targets.
+        Callbacks run inline. Awaitable results run in the background. Affects all pages/targets.
 
         Args:
             event_name: CDP event name (e.g., "Network.responseReceived").
@@ -824,7 +826,7 @@ class Edge(SyncBase):
         Note:
             For page-specific events, use Tab.on() instead.
         """
-        return mapping.from_impl(self._run(cast('Any', self._impl).on(event_name=mapping.to_impl(event_name), callback=mapping.wrap_handler(callback), temporary=mapping.to_impl(temporary))))
+        return mapping.from_impl(self._run(self._impl.on(event_name=mapping.to_impl(event_name), callback=mapping.wrap_handler(callback), temporary=mapping.to_impl(temporary))))
 
     def remove_callback(self, callback_id: int):
         """Remove callback from browser."""
@@ -1585,11 +1587,11 @@ class Tab(SyncBase):
         """
         return mapping.from_impl(self._impl.expect_download(keep_file_at=mapping.to_impl(keep_file_at), timeout=mapping.to_impl(timeout)))
 
-    def on(self, event_name: str, callback: Callable[[dict], Any], temporary: bool=False) -> int:
+    def on(self, event_name: str, callback: CDPCallback, temporary: bool=False) -> int:
         """
         Register CDP event listener.
 
-        Callback runs in background task to prevent blocking.
+        Callbacks run inline. Awaitable results run in the background.
 
         Args:
             event_name: CDP event name (e.g., 'Page.loadEventFired').
@@ -1602,7 +1604,7 @@ class Tab(SyncBase):
         Note:
             Corresponding domain must be enabled before events fire.
         """
-        return mapping.from_impl(self._run(cast('Any', self._impl).on(event_name=mapping.to_impl(event_name), callback=mapping.wrap_handler(callback), temporary=mapping.to_impl(temporary))))
+        return mapping.from_impl(self._run(self._impl.on(event_name=mapping.to_impl(event_name), callback=mapping.wrap_handler(callback), temporary=mapping.to_impl(temporary))))
 
     def remove_callback(self, callback_id: int):
         """Remove callback from tab."""
