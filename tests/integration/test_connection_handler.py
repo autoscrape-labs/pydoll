@@ -1282,7 +1282,8 @@ async def test_an_address_lookup_the_browser_never_answers_fails_in_time(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_a_callback_that_closes_its_own_connection_runs_to_its_end(cdp_server):
+@pytest.mark.parametrize('return_task', [False, True])
+async def test_a_callback_that_closes_its_own_connection_runs_to_its_end(cdp_server, return_task):
     handler = ConnectionHandler(ws_address=cdp_server.ws_address)
     finished: list[bool] = []
 
@@ -1290,9 +1291,14 @@ async def test_a_callback_that_closes_its_own_connection_runs_to_its_end(cdp_ser
         await handler.close()
         finished.append(True)
 
+    def schedule_close(event):
+        return asyncio.create_task(close_from_callback(event))
+
     try:
         await handler.execute_command(PageCommands.enable())
-        await handler.register_callback(PageEvent.LOAD_EVENT_FIRED, close_from_callback)
+        await handler.register_callback(
+            PageEvent.LOAD_EVENT_FIRED, schedule_close if return_task else close_from_callback
+        )
         await cdp_server.push_event(PageEvent.LOAD_EVENT_FIRED)
         await _wait_until(lambda: finished == [True])
         await _wait_until(lambda: cdp_server.active_connections == 0)

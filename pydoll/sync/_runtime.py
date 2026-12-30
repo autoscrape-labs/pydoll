@@ -17,6 +17,7 @@ import asyncio
 import atexit
 import concurrent.futures
 import contextlib
+import functools
 import inspect
 import logging
 import os
@@ -192,6 +193,26 @@ def run_sync(awaitable: Any, timeout: float | None = None) -> Any:
     return EventLoopThread.instance().run(awaitable, timeout)
 
 
+def _check_sync_callback(handler: Any) -> None:
+    while isinstance(handler, functools.partial):
+        handler = handler.func
+    if inspect.iscoroutinefunction(handler) or inspect.iscoroutinefunction(
+        getattr(handler, '__call__', None)
+    ):
+        raise SyncError(
+            f'{handler!r} is a coroutine function. Use the async API for coroutine callbacks.'
+        )
+
+
+def _sync_result(value: Any) -> Any:
+    """Catch awaitables returned by otherwise synchronous callables."""
+    if inspect.isawaitable(value):
+        if inspect.iscoroutine(value) and inspect.getcoroutinestate(value) == inspect.CORO_CREATED:
+            value.close()
+        raise SyncError('A sync callback returned an awaitable. Use the async API instead.')
+    return value
+
+
 class Mapping:
     """Convert implementation objects into facades and back."""
 
@@ -274,12 +295,7 @@ class Mapping:
         """
         if not callable(handler):
             return handler
-        if inspect.iscoroutinefunction(handler):
-            raise SyncError(
-                'The sync API takes plain functions as callbacks, not async ones: '
-                f'{getattr(handler, "__qualname__", handler)!r} is a coroutine function. '
-                'Use the async API (pydoll) to register coroutine callbacks.'
-            )
+        _check_sync_callback(handler)
         runtime = EventLoopThread.instance()
         cache = self._handlers.get(runtime)
         if cache is None:
@@ -295,7 +311,8 @@ class Mapping:
         executor = runtime.new_dispatcher()
 
         def call(*args: Any) -> Any:
-            return self.to_impl(handler(*[self.from_impl(arg) for arg in args]))
+            result = handler(*[self.from_impl(arg) for arg in args])
+            return self.to_impl(_sync_result(result))
 
         def wrapper(*args: Any) -> asyncio.Future[Any]:
             return runtime.dispatch(executor, call, *args)
@@ -317,13 +334,23 @@ class Mapping:
             pass
         return wrapper
 
+    def wrap_cdp_callback(self, callback: Any) -> Callable[[Any], None]:
+        """The dispatcher already observes failures. Keep its future out of CDP dispatch."""
+        dispatch = self.wrap_handler(callback)
+
+        def listener(event: Any) -> None:
+            dispatch(event)
+
+        return listener
+
     def wrap_predicate(self, predicate: Any) -> Any:
         """Make a predicate see facade arguments; it runs inline on the loop thread."""
         if not callable(predicate):
             return predicate
+        _check_sync_callback(predicate)
 
         def wrapper(*args: Any) -> Any:
-            return predicate(*[self.from_impl(arg) for arg in args])
+            return _sync_result(predicate(*[self.from_impl(arg) for arg in args]))
 
         return wrapper
 

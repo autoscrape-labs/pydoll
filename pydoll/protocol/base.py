@@ -1,4 +1,4 @@
-from typing import Generic, TypeVar
+from typing import Any, Callable, Generic, TypeAlias, TypeVar
 
 # TODO: typeddict comes from typing_extensions
 from typing_extensions import NotRequired, TypedDict
@@ -73,3 +73,8 @@ class CDPEvent(TypedDict, Generic[T_EventParams]):
     method: str
     params: NotRequired[T_EventParams]
     sessionId: NotRequired[str]
+
+
+# Some listeners use typed CDP events. Others work directly with the raw JSON
+# dictionary. A callable only has to accept one of those representations.
+CDPCallback: TypeAlias = Callable[[CDPEvent[Any]], Any] | Callable[[dict[str, Any]], Any]

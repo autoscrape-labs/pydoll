@@ -9,7 +9,7 @@ import shutil
 from abc import ABC, abstractmethod
 from contextlib import suppress
 from functools import partial
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, overload
+from typing import TYPE_CHECKING, Any, Awaitable, Callable
 from urllib.parse import urlsplit, urlunsplit
 
 from pydoll.browser.managers import (
@@ -27,6 +27,7 @@ from pydoll.commands import (
     TargetCommands,
 )
 from pydoll.connection import ConnectionHandler
+from pydoll.connection.managers.events_manager import BackgroundCallback
 from pydoll.exceptions import (
     BrowserNotRunning,
     CommandFailed,
@@ -37,6 +38,7 @@ from pydoll.exceptions import (
     NoValidTabFound,
     PydollException,
 )
+from pydoll.protocol.base import CDPCallback
 from pydoll.protocol.browser.types import DownloadBehavior
 from pydoll.protocol.fetch.events import FetchEvent
 from pydoll.protocol.fetch.types import AuthChallengeResponseType
@@ -719,23 +721,16 @@ class Browser(ABC):  # noqa: PLR0904
         logger.info('Resetting permissions (context=%s)', browser_context_id)
         return await self._execute_command(BrowserCommands.reset_permissions(browser_context_id))
 
-    @overload
-    async def on(
-        self, event_name: str, callback: Callable[[Any], Any], temporary: bool = False
-    ) -> int: ...
-    @overload
-    async def on(
-        self, event_name: str, callback: Callable[[Any], Awaitable[Any]], temporary: bool = False
-    ) -> int: ...
-    async def on(self, event_name, callback, temporary: bool = False) -> int:
+    async def on(self, event_name: str, callback: CDPCallback, temporary: bool = False) -> int:
         """
         Register CDP event listener at browser level.
 
-        Callback runs in background task to prevent blocking. Affects all pages/targets.
+        The listener applies to all pages and targets. The async API runs
+        awaitable results in the background. The sync API requires a plain function.
 
         Args:
             event_name: CDP event name (e.g., "Network.responseReceived").
-            callback: Function called on event (sync or async).
+            callback: Function that receives the event payload.
             temporary: Remove after first invocation.
 
         Returns:
@@ -745,21 +740,8 @@ class Browser(ABC):  # noqa: PLR0904
             For page-specific events, use Tab.on() instead.
         """
 
-        async def callback_wrapper(event):
-            asyncio.create_task(callback(event))
-
-        if asyncio.iscoroutinefunction(callback):
-            function_to_register = callback_wrapper
-        else:
-            function_to_register = callback
-        logger.debug(
-            'Registering callback: event=%s, temporary=%s, async=%s',
-            event_name,
-            temporary,
-            asyncio.iscoroutinefunction(callback),
-        )
         return await self._connection_handler.register_callback(
-            event_name, function_to_register, temporary
+            event_name, BackgroundCallback(callback), temporary
         )
 
     async def remove_callback(self, callback_id: int):
