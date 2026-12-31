@@ -139,6 +139,8 @@ class Browser(ABC):  # noqa: PLR0904
         )
         self._backup_preferences_dir = ''
         self._tabs_opened: dict[str, Tab] = {}
+        self._tab_initializing: dict[str, asyncio.Future[BaseException | None]] = {}
+        self._connection_generation = 0
         self._context_proxy_auth: dict[str, tuple[str, str]] = {}
         self._context_fingerprints: dict[str | None, 'FingerprintConfig'] = {}
         self._context_worker_callbacks: dict[str | None, int] = {}
@@ -303,7 +305,12 @@ class Browser(ABC):  # noqa: PLR0904
         caller is cancelled meanwhile (a timeout, a second Ctrl-C), so it
         always finishes; the cancellation is raised once it has.
         """
-        release = asyncio.ensure_future(self._end_process_and_connections())
+        await self._finish_cleanup(self._end_process_and_connections())
+
+    @staticmethod
+    async def _finish_cleanup(cleanup: Awaitable[None]) -> None:
+        """Finish a release even if the caller is cancelled while waiting."""
+        release = asyncio.ensure_future(cleanup)
         cancelled = False
         while not release.done():
             try:
@@ -335,6 +342,9 @@ class Browser(ABC):  # noqa: PLR0904
         Closed together, so a browser that stopped answering costs one close
         timeout instead of one per tab.
         """
+        # Invalidate waiting lookups even if a cancelled initializer has
+        # already removed its tab and is still closing the connection.
+        self._connection_generation += 1
         await asyncio.gather(
             *(self._forget_tab(target_id) for target_id in list(self._tabs_opened))
         )
@@ -448,15 +458,18 @@ class Browser(ABC):  # noqa: PLR0904
             Tab instance for page navigation and element interaction.
         """
         logger.info('Creating new tab (context=%s)', browser_context_id)
+        generation = self._connection_generation
         response: CreateTargetResponse = await self._execute_command(
             TargetCommands.create_target(
                 browser_context_id=browser_context_id,
             )
         )
+        self._check_tab_session(generation)
         target_id = response['result']['targetId']
-        tab = Tab(self, **self._get_tab_kwargs(target_id, browser_context_id))
-        self._tabs_opened[target_id] = tab
-        await self._apply_user_agent_override(tab)
+        # A concurrent listing may already have registered this target.
+        tab = await self._registered_tab(target_id, browser_context_id)
+        if tab is None:
+            raise NoValidTabFound(f'Target {target_id} closed during creation')
         await self._setup_context_proxy_auth_for_tab(tab, browser_context_id)
         if url:
             await tab.go_to(url)
@@ -490,7 +503,11 @@ class Browser(ABC):  # noqa: PLR0904
         Returns:
             List of Tab instances. The last tab is the most recent one.
         """
+        # The target snapshot can only tell us about tabs known before the request.
+        generation = self._connection_generation
+        registered = self._tabs_opened.copy()
         targets = await self.get_targets()
+        self._check_tab_session(generation)
         valid_tab_targets = {
             target['targetId']: target
             for target in targets
@@ -498,22 +515,24 @@ class Browser(ABC):  # noqa: PLR0904
         }
         live_target_ids = {target['targetId'] for target in targets}
         created_contexts = await self._created_browser_contexts()
-        for stale_id in set(self._tabs_opened) - live_target_ids:
-            await self._forget_tab(stale_id)
-        existing_tabs = [
-            tab for target_id, tab in self._tabs_opened.items() if target_id in valid_tab_targets
-        ]
-        remaining_target_ids = list(set(valid_tab_targets) - set(self._tabs_opened))
-        new_tabs = []
-        for target_id in reversed(remaining_target_ids):
+        self._check_tab_session(generation)
+        for stale_id in registered.keys() - live_target_ids:
+            if self._tabs_opened.get(stale_id) is registered[stale_id]:
+                await self._forget_tab(stale_id)
+                self._check_tab_session(generation)
+        resolved = {}
+        for target_id in reversed(valid_tab_targets):
+            # Do not recreate a tab closed while the listing was in flight.
+            if target_id in registered and target_id not in self._tabs_opened:
+                continue
             context_id = valid_tab_targets[target_id].get('browserContextId')
-            new_tabs.append(
-                await self._registered_tab(
-                    target_id, context_id if context_id in created_contexts else None
-                )
+            resolved[target_id] = await self._registered_tab(
+                target_id, context_id if context_id in created_contexts else None
             )
-        logger.debug('Opened tabs resolved: existing=%s, new=%s', len(existing_tabs), len(new_tabs))
-        return existing_tabs + new_tabs
+        # Omit tabs closed or replaced while resolving other entries.
+        tabs = [tab for key, tab in self._tabs_opened.items() if resolved.get(key) is tab]
+        logger.debug('Opened tabs resolved: %s', len(tabs))
+        return tabs
 
     async def _forget_tab(self, target_id: str) -> None:
         """Drop the Tab of a target that is gone and close its connection."""
@@ -528,25 +547,60 @@ class Browser(ABC):  # noqa: PLR0904
         kept by the browser like every other tab, so ``close()``, ``stop()``
         and ``delete_browser_context()`` close its connection.
         """
+        generation = self._connection_generation
         context_id = target.get('browserContextId')
         created_contexts = await self._created_browser_contexts()
-        return await self._registered_tab(
+        self._check_tab_session(generation)
+        tab = await self._registered_tab(
             target['targetId'], context_id if context_id in created_contexts else None
         )
+        if tab is None:
+            raise NoValidTabFound(f'Target {target["targetId"]} closed during lookup')
+        return tab
 
-    async def _registered_tab(self, target_id: str, browser_context_id: str | None) -> Tab:
-        """The Tab kept for a target, creating and keeping it first if there is none.
+    def _check_tab_session(self, generation: int) -> None:
+        """Do not register targets from a response predating browser.close()."""
+        if generation != self._connection_generation:
+            raise NoValidTabFound('Browser closed during tab lookup')
 
-        The Tab is kept before anything is awaited, so two callers racing for
-        the same new target share one Tab instead of leaving one unclosed.
+    async def _registered_tab(self, target_id: str, browser_context_id: str | None) -> Tab | None:
+        """Get or create the Tab, returning None if it closes during setup.
+
+        Register before setup so that shutdown can close the connection. Only
+        callers for this target wait, and a failed setup leaves no partial Tab.
         """
+        generation = self._connection_generation
+        while pending := self._tab_initializing.get(target_id):
+            # Cancelling a waiter must not cancel initialization for everyone.
+            tab = self._tabs_opened.get(target_id)
+            error = await asyncio.shield(pending)
+            self._check_tab_session(generation)
+            if error is None:
+                return tab if self._tabs_opened.get(target_id) is tab else None
+            if not isinstance(error, asyncio.CancelledError):
+                raise error
         tab = self._tabs_opened.get(target_id)
         if tab is not None:
             return tab
         tab = Tab(self, **self._get_tab_kwargs(target_id, browser_context_id))
         self._tabs_opened[target_id] = tab
-        await self._apply_user_agent_override(tab)
-        return tab
+        self._tab_initializing[target_id] = asyncio.get_running_loop().create_future()
+        error = None
+        try:
+            await self._apply_user_agent_override(tab)
+            self._check_tab_session(generation)
+        except BaseException as exc:
+            error = exc
+            if self._tabs_opened.get(target_id) is tab:
+                await self._finish_cleanup(self._forget_tab(target_id))
+            elif isinstance(exc, asyncio.CancelledError):
+                # An explicit close already removed the tab. A waiter must not reopen it.
+                error = None
+            raise
+        finally:
+            # Share failures, but allow another caller to take over after cancellation.
+            self._tab_initializing.pop(target_id).set_result(error)
+        return tab if self._tabs_opened.get(target_id) is tab else None
 
     async def _created_browser_contexts(self) -> set[str]:
         """Ids of the browser contexts there are, or none where the session may not list them.

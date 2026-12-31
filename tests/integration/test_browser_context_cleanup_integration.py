@@ -201,6 +201,39 @@ async def test_closing_a_second_tab_object_for_a_target_closes_the_registered_on
 
 
 @pytest.mark.asyncio
+async def test_listing_tabs_keeps_a_tab_opened_after_the_target_snapshot(browser, tab, monkeypatch):
+    targets = await browser.get_targets()
+    new_tab = None
+
+    async def get_targets():
+        nonlocal new_tab
+        new_tab = await browser.new_tab(browser_context_id=tab.browser_context_id)
+        await new_tab.enable_page_events()
+        return targets
+
+    with monkeypatch.context() as patch:
+        patch.setattr(browser, 'get_targets', get_targets)
+        await browser.get_opened_tabs()
+
+    assert new_tab in await browser.get_opened_tabs()
+
+
+@pytest.mark.asyncio
+async def test_listing_tabs_does_not_recreate_a_tab_closed_during_listing(browser, tab, monkeypatch):
+    targets = await browser.get_targets()
+
+    async def get_targets():
+        await tab.close()
+        return targets
+
+    monkeypatch.setattr(browser, 'get_targets', get_targets)
+    opened = await browser.get_opened_tabs()
+
+    assert all(item.target_id != tab.target_id for item in opened)
+    assert tab.target_id not in browser._tabs_opened
+
+
+@pytest.mark.asyncio
 async def test_listing_tabs_twice_at_once_hands_out_one_tab_per_target(browser):
     response = await browser.execute_command(TargetCommands.create_target(url='about:blank'))
     target_id = response['result']['targetId']
