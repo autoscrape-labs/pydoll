@@ -15,7 +15,7 @@ import asyncio
 import pytest
 
 from pydoll import Chrome, ChromiumOptions
-from pydoll.utils.webgl_extensions import WEBGL1_ORDER, WEBGL2_ORDER
+from pydoll.utils.webgl_extensions import WEBGL1_ORDER, WEBGL2_ORDER, WEBGL_EXTENSIONS
 
 EXTRA = [
     'KHR_parallel_shader_compile',
@@ -197,6 +197,14 @@ def _declared_only(real: list[str]) -> list[str]:
     return [name for name in EXTRA if name not in real]
 
 
+def _expected_order(profile, order, expected):
+    # A newer browser can expose extensions the registry does not know yet.
+    # Those still have to appear, after the known names and in profile order.
+    known = [name for name in order if name in expected]
+    extra = [name for name in profile if name in expected and name not in WEBGL_EXTENSIONS]
+    return known + extra
+
+
 class TestDeclaredExtensions:
     def test_the_lists_are_the_profiles_in_chrome_order(self, snapshot):
         real, probe = snapshot
@@ -204,11 +212,11 @@ class TestDeclaredExtensions:
         want1.discard('WEBGL_debug_shaders')
         want1.discard(HIDDEN)
         assert set(probe['list1']) == want1
-        assert probe['list1'] == [name for name in WEBGL1_ORDER if name in want1]
+        assert probe['list1'] == _expected_order(real['webgl'], WEBGL1_ORDER, want1)
         want2 = set(real['webgl2']) | {name for name in EXTRA if name in WEBGL2_ORDER}
         want2.discard('WEBGL_debug_shaders')
         assert set(probe['list2']) == want2
-        assert probe['list2'] == [name for name in WEBGL2_ORDER if name in want2]
+        assert probe['list2'] == _expected_order(real['webgl2'], WEBGL2_ORDER, want2)
 
     def test_every_listed_extension_is_handed_out(self, snapshot):
         _, probe = snapshot

@@ -79,15 +79,14 @@ class _TestAPIHandler(BaseHTTPRequestHandler):
                 200, 'text/html', _fetch_page("'/api/data'", "'http://127.0.0.1:1/blocked'")
             )
         elif self.path.startswith('/image-page'):
+            # A fast image can finish before the parser reaches the script.
+            # The window load event waits for both the image and the parser.
             self._respond(
                 200,
                 'text/html',
                 '<!DOCTYPE html><html><body><div id="status">waiting</div>'
                 '<img id="pic" src="/cacheable.png">'
-                '<script>const i=document.getElementById("pic");'
-                'i.addEventListener("load",()=>{document.getElementById("status")'
-                '.textContent="done";});'
-                'i.addEventListener("error",()=>{document.getElementById("status")'
+                '<script>window.addEventListener("load",()=>{document.getElementById("status")'
                 '.textContent="done";});</script></body></html>',
             )
         elif self.path == '/pending-page':

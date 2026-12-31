@@ -178,11 +178,7 @@ async def test_screen_reaches_true_cross_origin_oopif(ci_chrome_options, cross_o
 async def test_fractional_dpr_screen_reaches_oopif_rounded(
     ci_chrome_options, cross_origin_servers
 ):
-    """A fractional-dpr (mobile) profile no longer leaks 800x600 into the OOPIF.
-
-    The virtual screen only takes an integer dpr, so the OOPIF reads the correct
-    CSS size and colorDepth with the dpr rounded (here 3.75 -> 4).
-    """
+    """Check the rounded virtual screen separately from the page's exact scale."""
     port_a, port_b = cross_origin_servers
     url = _cross_site_main_url(port_a, port_b)
     ci_chrome_options.add_argument('--site-per-process')
@@ -195,7 +191,15 @@ async def test_fractional_dpr_screen_reaches_oopif_rounded(
         assert data['width'] == 384
         assert data['height'] == 832
         assert data['colorDepth'] == 24
-        assert data['dpr'] == 4
+        infos = await tab._execute_command(EmulationCommands.get_screen_infos())
+        primary = next(screen for screen in infos['result']['screenInfos'] if screen['isPrimary'])
+        assert primary['devicePixelRatio'] == 4
+        result = await tab.execute_script('return window.devicePixelRatio', return_by_value=True)
+        page_dpr = result['result']['result']['value']
+        assert page_dpr == MOBILE_SCREEN['device_pixel_ratio']
+        # The reporter runs during parsing. Depending on when Chrome applies
+        # the page metrics, it observes the virtual screen or the page scale.
+        assert data['dpr'] in {primary['devicePixelRatio'], page_dpr}
 
 
 # A Windows/NVIDIA identity whose WebGL renderer is a host-independent marker: no
