@@ -139,6 +139,7 @@ class Browser(ABC):  # noqa: PLR0904
         )
         self._backup_preferences_dir = ''
         self._tabs_opened: dict[str, Tab] = {}
+        self._tab_initializing: dict[str, asyncio.Future[BaseException | None]] = {}
         self._context_proxy_auth: dict[str, tuple[str, str]] = {}
         self._context_fingerprints: dict[str | None, 'FingerprintConfig'] = {}
         self._context_worker_callbacks: dict[str | None, int] = {}
@@ -502,23 +503,17 @@ class Browser(ABC):  # noqa: PLR0904
         for stale_id in registered.keys() - live_target_ids:
             if self._tabs_opened.get(stale_id) is registered[stale_id]:
                 await self._forget_tab(stale_id)
-        existing_tabs = [
-            tab for target_id, tab in self._tabs_opened.items() if target_id in valid_tab_targets
-        ]
-        # Do not recreate a tab closed while the listing was in flight.
-        remaining_target_ids = list(
-            valid_tab_targets.keys() - registered.keys() - self._tabs_opened.keys()
-        )
-        new_tabs = []
-        for target_id in reversed(remaining_target_ids):
+        for target_id in reversed(valid_tab_targets):
+            # Do not recreate a tab closed while the listing was in flight.
+            if target_id in registered and target_id not in self._tabs_opened:
+                continue
             context_id = valid_tab_targets[target_id].get('browserContextId')
-            new_tabs.append(
-                await self._registered_tab(
-                    target_id, context_id if context_id in created_contexts else None
-                )
+            await self._registered_tab(
+                target_id, context_id if context_id in created_contexts else None
             )
-        logger.debug('Opened tabs resolved: existing=%s, new=%s', len(existing_tabs), len(new_tabs))
-        return existing_tabs + new_tabs
+        tabs = [tab for key, tab in self._tabs_opened.items() if key in valid_tab_targets]
+        logger.debug('Opened tabs resolved: %s', len(tabs))
+        return tabs
 
     async def _forget_tab(self, target_id: str) -> None:
         """Drop the Tab of a target that is gone and close its connection."""
@@ -542,15 +537,33 @@ class Browser(ABC):  # noqa: PLR0904
     async def _registered_tab(self, target_id: str, browser_context_id: str | None) -> Tab:
         """The Tab kept for a target, creating and keeping it first if there is none.
 
-        The Tab is kept before anything is awaited, so two callers racing for
-        the same new target share one Tab instead of leaving one unclosed.
+        Register before setup so that shutdown can close the connection. Only
+        callers for this target wait, and a failed setup leaves no partial Tab.
         """
+        while pending := self._tab_initializing.get(target_id):
+            # Cancelling a waiter must not cancel initialization for everyone.
+            error = await asyncio.shield(pending)
+            if error is not None and not isinstance(error, asyncio.CancelledError):
+                raise error
         tab = self._tabs_opened.get(target_id)
         if tab is not None:
             return tab
         tab = Tab(self, **self._get_tab_kwargs(target_id, browser_context_id))
         self._tabs_opened[target_id] = tab
-        await self._apply_user_agent_override(tab)
+        self._tab_initializing[target_id] = asyncio.get_running_loop().create_future()
+        error = None
+        try:
+            await self._apply_user_agent_override(tab)
+            if self._tabs_opened.get(target_id) is not tab:
+                raise NoValidTabFound(f'Target {target_id} closed during initialization')
+        except BaseException as exc:
+            error = exc
+            if self._tabs_opened.get(target_id) is tab:
+                await self._forget_tab(target_id)
+            raise
+        finally:
+            # Share failures, but allow another caller to take over after cancellation.
+            self._tab_initializing.pop(target_id).set_result(error)
         return tab
 
     async def _created_browser_contexts(self) -> set[str]:

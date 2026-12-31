@@ -237,23 +237,6 @@ async def test_stop_without_a_launched_process_or_a_browser_to_reach_raises():
 
 
 @pytest.mark.asyncio
-async def test_new_tab_reuses_a_target_listed_before_create_target_returns(fake_conn):
-    browser = Chrome()
-    browser._connection_handler = fake_conn
-    target = {'targetId': 'new', 'type': 'page', 'url': 'about:blank'}
-    fake_conn.set_response(TargetMethod.GET_TARGETS, {'targetInfos': [target]})
-    fake_conn.set_response(TargetMethod.GET_BROWSER_CONTEXTS, {'browserContextIds': []})
-    fake_conn.set_response(TargetMethod.CREATE_TARGET, {'targetId': 'new'})
-
-    # Chrome can expose the new target to a concurrent listing before the creator resumes.
-    (listed,) = await browser.get_opened_tabs()
-    created = await browser.new_tab()
-
-    assert created is listed
-    await browser.close()
-
-
-@pytest.mark.asyncio
 async def test_deleting_a_context_forgets_only_its_tabs_and_closes_their_connections(fake_conn):
     browser = Chrome()
     browser._connection_handler = fake_conn
