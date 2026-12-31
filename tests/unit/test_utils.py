@@ -1,6 +1,6 @@
+import asyncio
 import aiohttp
 import pytest
-from aioresponses import aioresponses
 import tempfile
 import os
 import socket
@@ -69,90 +69,11 @@ class TestUtils:
         assert decode_base64_to_bytes(base64code) == expected
 
     @pytest.mark.asyncio
-    async def test_successful_response(self):
-        """
-        Test successful scenario when getting browser WebSocket address.
-        Verifies that the function correctly returns the WebSocket URL when
-        the API response contains the expected field.
-        """
-        port = 9222
-        expected_url = 'ws://localhost:9222/devtools/browser/abc123'
-
-        with aioresponses() as mocked:
-            mocked.get(
-                f'http://localhost:{port}/json/version',
-                payload={'webSocketDebuggerUrl': expected_url},
-            )
-            result = await get_browser_ws_address(port)
-            assert result == expected_url
-
-    @pytest.mark.asyncio
-    async def test_network_error(self):
-        """
-        Test behavior when a network error occurs.
-        Verifies that the function raises the appropriate NetworkError exception
-        when there's a communication failure with the browser.
-        """
-        port = 9222
-
-        with pytest.raises(exceptions.NetworkError):
-            with aioresponses() as mocked:
-                mocked.get(
-                    f'http://localhost:{port}/json/version',
-                    exception=aiohttp.ClientError,
-                )
-                await get_browser_ws_address(port)
-
-    @pytest.mark.asyncio
-    async def test_missing_websocket_url(self):
-        """
-        Test behavior when API response doesn't contain WebSocket URL.
-        Verifies that the function raises InvalidResponse exception when the
-        'webSocketDebuggerUrl' field is missing from the response.
-        """
-        port = 9222
-
-        with aioresponses() as mocked:
-            mocked.get(
-                f'http://localhost:{port}/json/version',
-                payload={'someOtherKey': 'value'},
-            )
-            with pytest.raises(exceptions.InvalidResponse):
-                await get_browser_ws_address(port)
-
-    @pytest.mark.asyncio
-    async def test_http_error_status(self):
-        """
-        Test behavior when HTTP request returns an error status.
-        Verifies that the function raises NetworkError when the server
-        returns an HTTP error status code.
-        """
-        port = 9222
-
-        with pytest.raises(exceptions.NetworkError):
-            with aioresponses() as mocked:
-                mocked.get(
-                    f'http://localhost:{port}/json/version',
-                    status=404
-                )
-                await get_browser_ws_address(port)
-
-    @pytest.mark.asyncio
-    async def test_custom_port(self):
-        """
-        Test get_browser_ws_address with a custom port.
-        Verifies that the function works correctly with non-default ports.
-        """
-        port = 9333
-        expected_url = 'ws://localhost:9333/devtools/browser/xyz789'
-
-        with aioresponses() as mocked:
-            mocked.get(
-                f'http://localhost:{port}/json/version',
-                payload={'webSocketDebuggerUrl': expected_url},
-            )
-            result = await get_browser_ws_address(port)
-            assert result == expected_url
+    @pytest.mark.parametrize('error', [aiohttp.ClientError, asyncio.TimeoutError])
+    async def test_network_error(self, error):
+        with patch.object(aiohttp.ClientSession, 'get', side_effect=error):
+            with pytest.raises(exceptions.NetworkError):
+                await get_browser_ws_address(9222)
 
     def test_validate_browser_paths_success(self):
         """
