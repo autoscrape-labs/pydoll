@@ -454,9 +454,8 @@ class Browser(ABC):  # noqa: PLR0904
             )
         )
         target_id = response['result']['targetId']
-        tab = Tab(self, **self._get_tab_kwargs(target_id, browser_context_id))
-        self._tabs_opened[target_id] = tab
-        await self._apply_user_agent_override(tab)
+        # A concurrent listing may already have registered this target.
+        tab = await self._registered_tab(target_id, browser_context_id)
         await self._setup_context_proxy_auth_for_tab(tab, browser_context_id)
         if url:
             await tab.go_to(url)
@@ -490,6 +489,8 @@ class Browser(ABC):  # noqa: PLR0904
         Returns:
             List of Tab instances. The last tab is the most recent one.
         """
+        # The target snapshot can only tell us about tabs known before the request.
+        registered = self._tabs_opened.copy()
         targets = await self.get_targets()
         valid_tab_targets = {
             target['targetId']: target
@@ -498,12 +499,16 @@ class Browser(ABC):  # noqa: PLR0904
         }
         live_target_ids = {target['targetId'] for target in targets}
         created_contexts = await self._created_browser_contexts()
-        for stale_id in set(self._tabs_opened) - live_target_ids:
-            await self._forget_tab(stale_id)
+        for stale_id in registered.keys() - live_target_ids:
+            if self._tabs_opened.get(stale_id) is registered[stale_id]:
+                await self._forget_tab(stale_id)
         existing_tabs = [
             tab for target_id, tab in self._tabs_opened.items() if target_id in valid_tab_targets
         ]
-        remaining_target_ids = list(set(valid_tab_targets) - set(self._tabs_opened))
+        # Do not recreate a tab closed while the listing was in flight.
+        remaining_target_ids = list(
+            valid_tab_targets.keys() - registered.keys() - self._tabs_opened.keys()
+        )
         new_tabs = []
         for target_id in reversed(remaining_target_ids):
             context_id = valid_tab_targets[target_id].get('browserContextId')
