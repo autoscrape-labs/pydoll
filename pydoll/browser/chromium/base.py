@@ -140,6 +140,7 @@ class Browser(ABC):  # noqa: PLR0904
         self._backup_preferences_dir = ''
         self._tabs_opened: dict[str, Tab] = {}
         self._tab_initializing: dict[str, asyncio.Future[BaseException | None]] = {}
+        self._connection_generation = 0
         self._context_proxy_auth: dict[str, tuple[str, str]] = {}
         self._context_fingerprints: dict[str | None, 'FingerprintConfig'] = {}
         self._context_worker_callbacks: dict[str | None, int] = {}
@@ -336,6 +337,9 @@ class Browser(ABC):  # noqa: PLR0904
         Closed together, so a browser that stopped answering costs one close
         timeout instead of one per tab.
         """
+        # Invalidate waiting lookups even if a cancelled initializer has
+        # already removed its tab and is still closing the connection.
+        self._connection_generation += 1
         await asyncio.gather(
             *(self._forget_tab(target_id) for target_id in list(self._tabs_opened))
         )
@@ -542,7 +546,12 @@ class Browser(ABC):  # noqa: PLR0904
         """
         while pending := self._tab_initializing.get(target_id):
             # Cancelling a waiter must not cancel initialization for everyone.
+            generation = self._connection_generation
             error = await asyncio.shield(pending)
+            if generation != self._connection_generation or (
+                error is None and target_id not in self._tabs_opened
+            ):
+                raise NoValidTabFound(f'Target {target_id} closed before the lookup resumed')
             if error is not None and not isinstance(error, asyncio.CancelledError):
                 raise error
         tab = self._tabs_opened.get(target_id)
@@ -560,6 +569,9 @@ class Browser(ABC):  # noqa: PLR0904
             error = exc
             if self._tabs_opened.get(target_id) is tab:
                 await self._forget_tab(target_id)
+            elif isinstance(exc, asyncio.CancelledError):
+                # An explicit close already removed the tab. A waiter must not reopen it.
+                error = NoValidTabFound(f'Target {target_id} closed during initialization')
             raise
         finally:
             # Share failures, but allow another caller to take over after cancellation.

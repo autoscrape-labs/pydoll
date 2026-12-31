@@ -229,15 +229,38 @@ async def test_cancelling_a_waiter_does_not_affect_other_targets_or_the_creator(
 
 
 @pytest.mark.asyncio
-async def test_a_tab_removed_during_initialization_is_not_returned(browser, fake_conn, monkeypatch):
+@pytest.mark.parametrize('order', ['close', 'close_then_cancel', 'cancel_then_close'])
+async def test_closing_during_initialization_does_not_let_a_waiter_recreate_the_tab(
+    browser, fake_conn, monkeypatch, order
+):
     fake_conn.set_response(TargetMethod.CREATE_TARGET, {'targetId': 'gone'})
+    fake_conn.set_response(TargetMethod.GET_BROWSER_CONTEXTS, {'browserContextIds': []})
+    started = asyncio.Event()
+    resume = asyncio.Event()
 
     async def initialize(tab):
-        await browser.close()
+        if order == 'cancel_then_close':
+            # Close the browser while the cancelled creator releases its partial tab.
+            monkeypatch.setattr(tab._connection_handler, 'close', browser.close)
+        started.set()
+        await resume.wait()
 
     monkeypatch.setattr(browser, '_apply_user_agent_override', initialize)
+    creator = asyncio.create_task(browser.new_tab())
+    await asyncio.wait_for(started.wait(), 1)
+    waiter = asyncio.create_task(browser.get_tab_by_target({'targetId': 'gone'}))
+    await asyncio.sleep(0)
+    if order == 'close':
+        await browser.close()
+    elif order == 'close_then_cancel':
+        await browser._forget_tab('gone')
+    if order != 'close':
+        creator.cancel()
+    resume.set()
+    with pytest.raises(NoValidTabFound if order == 'close' else asyncio.CancelledError):
+        await creator
     with pytest.raises(NoValidTabFound):
-        await browser.new_tab()
+        await waiter
     assert not browser._tabs_opened
 
 
