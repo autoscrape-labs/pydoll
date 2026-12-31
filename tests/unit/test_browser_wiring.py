@@ -7,6 +7,7 @@ with the fast unit suite while still covering the seams between modules.
 
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 
@@ -194,14 +195,55 @@ def _launched_browser(process: _FakeProcess, connection: FakeConnection) -> Chro
 
 
 @pytest.mark.asyncio
-async def test_stop_cleans_up_a_browser_that_already_exited_without_cdp(fake_conn):
-    browser = _launched_browser(_FakeProcess(exit_code=-9), fake_conn)
+@pytest.mark.parametrize('exit_code', [0, -9])
+async def test_stop_cleans_up_a_browser_that_already_exited_without_cdp(
+    fake_conn, caplog, exit_code
+):
+    caplog.set_level(logging.WARNING)
+    process = _FakeProcess(exit_code=exit_code)
+    browser = _launched_browser(process, fake_conn)
     profile = browser._temp_directory_manager.create_temp_dir().name
 
     await browser.stop()
 
     assert fake_conn.commands == []
+    assert not process.terminated
     assert not os.path.isdir(profile)
+    if exit_code:
+        assert f'already exited with code {exit_code}' in caplog.text
+    else:
+        assert not caplog.records
+
+
+@pytest.mark.asyncio
+async def test_stop_notices_a_normal_exit_during_the_first_probe(caplog):
+    caplog.set_level(logging.WARNING)
+    process = _FakeProcess()
+
+    class ExitingConnection(_DeadConnection):
+        async def execute_command(self, command, timeout=60):
+            process.exit_code = 0
+            return await super().execute_command(command, timeout)
+
+    connection = ExitingConnection()
+    browser = _launched_browser(process, connection)
+    await browser.stop()
+
+    assert connection.attempts == 1
+    assert not process.terminated
+    assert not caplog.records
+
+
+@pytest.mark.asyncio
+async def test_stop_still_warns_for_a_running_process_that_does_not_answer(caplog):
+    process = _FakeProcess()
+    browser = _launched_browser(process, _DeadConnection())
+    browser._STOP_RESPONSIVE_TIMEOUT = 0
+
+    await browser.stop()
+
+    assert process.terminated
+    assert 'does not answer' in caplog.text
 
 
 @pytest.mark.asyncio
