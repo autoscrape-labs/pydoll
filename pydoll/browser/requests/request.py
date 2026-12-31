@@ -146,6 +146,7 @@ class Request:
             - CORS policies are enforced by the browser
             - Authentication headers are preserved from browser session
         """
+        files = files or None  # empty files means no upload, like requests
         if files is not None and json is not None:
             raise ValueError("'json' and 'files' are mutually exclusive")
         if files is not None and data is not None and not isinstance(data, (dict, list, tuple)):
@@ -437,8 +438,9 @@ class Request:
     def _build_form_fields(data: dict | list | tuple | None) -> list[tuple[str, str]]:
         """Expand data into FormData pairs, repeating the name for list values."""
         pairs = data.items() if isinstance(data, dict) else data or []
+        # Mirror urlencode(), used for data without files: bytes are decoded, not repr'd.
         return [
-            (name, str(item))
+            (name, item.decode() if isinstance(item, bytes) else str(item))
             for name, value in pairs
             for item in (value if isinstance(value, (list, tuple)) else [value])
         ]
@@ -460,39 +462,44 @@ class Request:
         )
         encoded: list[list] = []
         for field_name, file_info in items:
-            if isinstance(file_info, bytes):
-                encoded.append([
-                    field_name,
-                    {
-                        'data': base64.b64encode(file_info).decode('ascii'),
-                        'filename': None,
-                        'type': 'application/octet-stream',
-                    },
-                ])
+            filename: str | None = None
+            mime_type: str | None = None
+            if isinstance(file_info, (bytes, bytearray, memoryview)):
+                file_bytes = file_info
             elif isinstance(file_info, tuple):
                 if len(file_info) == _FILE_TUPLE_NO_MIME:
                     filename, file_bytes = file_info
-                    mime_type = mimetypes.guess_type(filename)[0] or 'application/octet-stream'
                 elif len(file_info) == _FILE_TUPLE_WITH_MIME:
                     filename, file_bytes, mime_type = file_info
-                    mime_type = mime_type or 'application/octet-stream'
                 else:
                     raise ValueError(
                         f"File tuple for field '{field_name}' must have 2 or 3 elements: "
                         '(filename, bytes) or (filename, bytes, content_type)'
                     )
-                encoded.append([
-                    field_name,
-                    {
-                        'data': base64.b64encode(file_bytes).decode('ascii'),
-                        'filename': filename,
-                        'type': mime_type,
-                    },
-                ])
+                if filename is not None and not isinstance(filename, str):
+                    raise TypeError(
+                        f"Filename for field '{field_name}' must be str or None, "
+                        f'got {type(filename).__name__}'
+                    )
+                if not isinstance(file_bytes, (bytes, bytearray, memoryview)):
+                    raise TypeError(
+                        f"File content for field '{field_name}' must be bytes-like, "
+                        f'got {type(file_bytes).__name__}'
+                    )
             else:
                 raise ValueError(
                     f"Invalid file value for field '{field_name}': expected bytes or tuple"
                 )
+            if not mime_type and filename is not None:
+                mime_type = mimetypes.guess_type(filename)[0]
+            encoded.append([
+                field_name,
+                {
+                    'data': base64.b64encode(bytes(file_bytes)).decode('ascii'),
+                    'filename': filename,
+                    'type': mime_type or 'application/octet-stream',
+                },
+            ])
         return encoded
 
     async def _execute_fetch_request(

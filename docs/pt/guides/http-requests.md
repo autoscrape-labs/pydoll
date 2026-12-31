@@ -193,7 +193,7 @@ Passe `files=` para enviar um corpo `multipart/form-data`. O navegador monta um 
 | `(filename, bytes)` | `File`; tipo MIME deduzido do nome do arquivo |
 | `(filename, bytes, content_type)` | `File` com o tipo MIME informado |
 
-`data=` (um dict ou uma lista de pares) adiciona campos de texto ao mesmo formulário, e um valor em lista repete o campo. `files` não pode ser combinado com `json` nem com um corpo bruto `str`/`bytes`. `files` aceita um dict ou uma lista de pares `(nome_do_campo, valor)`; uma lista permite vários arquivos com o mesmo nome de campo. O navegador define o `Content-Type` com o boundary do multipart, então um `Content-Type` em `headers` é ignorado. O conteúdo dos arquivos chega ao navegador codificado em base64, então arquivos muito grandes consomem mais memória.
+`data=` (um dict ou uma lista de pares) adiciona campos de texto ao mesmo formulário, e um valor em lista repete o campo. `files` não pode ser combinado com `json` nem com um corpo bruto `str`/`bytes`. `files` aceita um dict ou uma lista de pares `(nome_do_campo, valor)`; uma lista permite vários arquivos com o mesmo nome de campo. O navegador define o `Content-Type` com o boundary do multipart, então um `Content-Type` em `headers` é ignorado. O conteúdo dos arquivos chega ao navegador codificado em base64, dentro de uma única mensagem CDP, então mantenha uploads em algumas dezenas de MB; arquivos muito grandes podem passar do limite de mensagem do WebSocket e falhar com `HTTPError`. Um `files` vazio (`{}` ou `[]`) não envia corpo multipart.
 
 ## Adicione cabeçalhos à requisição
 

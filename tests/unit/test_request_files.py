@@ -227,3 +227,52 @@ def test_build_form_fields_repeats_list_values():
 
 def test_build_form_fields_none_returns_empty():
     assert Request._build_form_fields(None) == []
+
+
+def test_build_form_fields_decodes_bytes_like_urlencode():
+    assert Request._build_form_fields({'raw': b'ab'}) == [('raw', 'ab')]
+
+
+# ---------------------------------------------------------------------------
+# Review fixes: bytes-like content, None filename, type validation, empty files
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize('content', [bytearray(b'xyz'), memoryview(b'xyz')])
+def test_encode_files_accepts_bytes_like(content):
+    entry = Request._encode_files({'f': content})[0][1]
+    assert base64.b64decode(entry['data']) == b'xyz'
+    entry = Request._encode_files({'f': ('a.txt', content)})[0][1]
+    assert base64.b64decode(entry['data']) == b'xyz'
+
+
+def test_encode_files_none_filename_sends_blob():
+    entry = Request._encode_files({'f': (None, b'abc')})[0][1]
+    assert entry['filename'] is None
+    assert entry['type'] == 'application/octet-stream'
+
+
+def test_encode_files_non_str_filename_raises_type_error():
+    with pytest.raises(TypeError, match='must be str or None'):
+        Request._encode_files({'f': (123, b'abc')})
+
+
+def test_encode_files_str_content_raises_type_error():
+    with pytest.raises(TypeError, match='must be bytes-like'):
+        Request._encode_files({'f': ('a.txt', 'not bytes')})
+
+
+@pytest.mark.asyncio
+async def test_bad_files_raise_value_error_not_http_error():
+    req = Request(tab=None)
+    with pytest.raises(ValueError, match='2 or 3 elements'):
+        await req.post('http://example.com', files={'f': ('a', b'x', 't', 'extra')})
+
+
+@pytest.mark.asyncio
+async def test_empty_files_with_json_is_not_rejected():
+    """files={} means no upload, so it must not trip the json/files guard."""
+    req = Request(tab=None)
+    with pytest.raises(Exception) as exc_info:
+        await req.post('http://example.com', json={'a': 1}, files={})
+    assert not isinstance(exc_info.value, ValueError)
