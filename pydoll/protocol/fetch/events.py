@@ -1,9 +1,9 @@
 from enum import Enum
 
-from typing_extensions import TypedDict
+from typing_extensions import NotRequired, TypedDict
 
 from pydoll.protocol.base import CDPEvent
-from pydoll.protocol.fetch.types import AuthChallenge
+from pydoll.protocol.fetch.types import AuthChallenge, HeaderEntry
 from pydoll.protocol.network.types import ErrorReason, Request, ResourceType
 
 
@@ -80,9 +80,12 @@ class RequestPausedEventParams(TypedDict):
     request: Request
     frameId: str
     resourceType: ResourceType
-    responseErrorReason: ErrorReason
-    responseStatusCode: int
-    responseStatusText: str
+    responseErrorReason: NotRequired[ErrorReason]
+    responseStatusCode: NotRequired[int]
+    responseStatusText: NotRequired[str]
+    responseHeaders: NotRequired[list[HeaderEntry]]
+    networkId: NotRequired[str]
+    redirectedRequestId: NotRequired[str]
 
 
 RequestPausedEvent = CDPEvent[RequestPausedEventParams]
