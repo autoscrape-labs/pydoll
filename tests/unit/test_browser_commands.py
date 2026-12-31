@@ -265,6 +265,99 @@ async def test_closing_during_initialization_does_not_let_a_waiter_recreate_the_
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('close_browser', [False, True])
+async def test_concurrent_listings_skip_a_closed_tab_but_propagate_browser_shutdown(
+    browser, fake_conn, monkeypatch, close_browser
+):
+    targets = [
+        {'targetId': name, 'type': 'page', 'url': 'about:blank'} for name in ('kept', 'gone')
+    ]
+    fake_conn.set_response(TargetMethod.GET_TARGETS, {'targetInfos': targets})
+    fake_conn.set_response(TargetMethod.GET_BROWSER_CONTEXTS, {'browserContextIds': []})
+    started = asyncio.Event()
+    resume = asyncio.Event()
+
+    async def initialize(tab):
+        if tab.target_id == 'gone':
+            started.set()
+            await resume.wait()
+
+    monkeypatch.setattr(browser, '_apply_user_agent_override', initialize)
+    first = asyncio.create_task(browser.get_opened_tabs())
+    await asyncio.wait_for(started.wait(), 1)
+    second = asyncio.create_task(browser.get_opened_tabs())
+    await asyncio.sleep(0)
+    if close_browser:
+        await browser.close()
+    else:
+        await browser._forget_tab('gone')
+    resume.set()
+    results = await asyncio.gather(first, second, return_exceptions=True)
+    if close_browser:
+        assert all(isinstance(result, NoValidTabFound) for result in results)
+        assert not browser._tabs_opened
+    else:
+        assert list(browser._tabs_opened) == ['kept']
+        assert results == [[browser._tabs_opened['kept']]] * 2
+        await browser.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('operation', ['new_tab', 'get_tab_by_target', 'get_opened_tabs'])
+async def test_delayed_response_does_not_register_a_tab_after_close(
+    browser, fake_conn, monkeypatch, operation
+):
+    target = {'targetId': 'late', 'type': 'page', 'url': 'about:blank'}
+    fake_conn.set_response(TargetMethod.GET_TARGETS, {'targetInfos': [target]})
+    fake_conn.set_response(TargetMethod.GET_BROWSER_CONTEXTS, {'browserContextIds': []})
+    fake_conn.set_response(TargetMethod.CREATE_TARGET, {'targetId': 'late'})
+
+    async def execute(command):
+        response = await fake_conn.execute_command(command)
+        await browser.close()
+        return response
+
+    monkeypatch.setattr(browser, '_execute_command', execute)
+    args = (target,) if operation == 'get_tab_by_target' else ()
+    with pytest.raises(NoValidTabFound):
+        await getattr(browser, operation)(*args)
+    assert not browser._tabs_opened
+
+
+@pytest.mark.asyncio
+async def test_cancellation_during_failed_setup_waits_for_connection_close(
+    browser, fake_conn, monkeypatch
+):
+    fake_conn.set_response(TargetMethod.CREATE_TARGET, {'targetId': 'failed'})
+    closing = asyncio.Event()
+    resume = asyncio.Event()
+    closed = asyncio.Event()
+
+    async def close():
+        closing.set()
+        await resume.wait()
+        closed.set()
+
+    async def initialize(tab):
+        monkeypatch.setattr(tab._connection_handler, 'close', close)
+        raise ConnectionFailed()
+
+    monkeypatch.setattr(browser, '_apply_user_agent_override', initialize)
+    creator = asyncio.create_task(browser.new_tab())
+    await asyncio.wait_for(closing.wait(), 1)
+    creator.cancel()
+    await asyncio.sleep(0)
+    cleanup_pending = not creator.done()
+    resume.set()
+    with pytest.raises(asyncio.CancelledError):
+        await creator
+    assert cleanup_pending
+    assert closed.is_set()
+    assert not browser._tabs_opened
+    await browser.close()
+
+
+@pytest.mark.asyncio
 async def test_set_and_get_cookies_round_trip(browser, fake_conn):
     await browser.set_cookies([{'name': 'a', 'value': '1'}])
     assert fake_conn.last_command('Storage.setCookies')['params']['cookies'][0]['name'] == 'a'
