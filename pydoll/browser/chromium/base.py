@@ -276,21 +276,22 @@ class Browser(ABC):  # noqa: PLR0904
         launched = self._browser_process_manager.was_launched()
         connected = self._ws_address is not None
         try:
-            exited = self._browser_process_manager.exit_code() is not None
-            responsive = (
-                (launched or connected)
-                and not exited
-                and await self._is_browser_running(timeout=self._STOP_RESPONSIVE_TIMEOUT)
+            responsive = (launched or connected) and await self._is_browser_running(
+                timeout=self._STOP_RESPONSIVE_TIMEOUT
             )
             if not launched and not responsive:
                 logger.error('Stop called but browser is not running')
                 raise BrowserNotRunning()
 
-            logger.info('Stopping browser process')
             if responsive:
+                logger.info('Stopping browser process')
                 await self._request_browser_close()
-            else:
+            elif (exit_code := self._browser_process_manager.exit_code()) is None:
                 logger.warning('Browser does not answer; ending its process without Browser.close')
+            elif exit_code:
+                logger.warning('Browser process already exited with code %d', exit_code)
+            else:
+                logger.info('Browser process already exited normally')
         finally:
             await self._release_browser()
         logger.info('Browser process stopped and resources cleaned up')
@@ -1244,12 +1245,14 @@ class Browser(ABC):  # noqa: PLR0904
         loop = asyncio.get_running_loop()
         deadline = loop.time() + timeout
         interval = PollInterval(cap=1.0)
-        while True:
+        # Closing the last window can end the process between probes.
+        while self._browser_process_manager.exit_code() is None:
             if await self._answers_cdp(self._probe_budget(deadline)):
                 return True
             if loop.time() >= deadline:
-                return False
+                break
             await interval.wait()
+        return False
 
     async def execute_command(
         self, command: Command[T_CommandParams, T_CommandResponse], timeout: int = 60
