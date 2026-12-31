@@ -194,6 +194,10 @@
     await background_tab.bring_to_front()
     ```
 
+## 等待标签页断开连接
+
+使用 `reason = await tab.wait_disconnected()` 等待当前连接断开。返回的 `WebSocketConnectionClosed` 异常可用于检查原因或直接抛出。没有活动连接时会立即返回。重连后需要重新等待。取消等待不会关闭连接。同步形式为 `reason = tab.wait_disconnected()`。
+
 ## 下一步
 
 - [浏览器上下文](browser-contexts.md)：给标签页隔离的 cookies 和会话。

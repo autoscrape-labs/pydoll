@@ -194,6 +194,10 @@ A automação controla abas em segundo plano sem problema, mas algumas páginas 
     await background_tab.bring_to_front()
     ```
 
+## Aguarde a desconexão de uma aba
+
+Use `reason = await tab.wait_disconnected()` para aguardar o encerramento da conexão atual. O método devolve uma exceção `WebSocketConnectionClosed` que você pode examinar ou lançar. Sem uma conexão ativa, o retorno é imediato. Uma reconexão exige uma nova espera. Cancelar a espera mantém a conexão aberta. Na API síncrona, use `reason = tab.wait_disconnected()`.
+
 ## Próximos passos
 
 - [Contextos do navegador](browser-contexts.md): dê às abas cookies e sessões isolados.

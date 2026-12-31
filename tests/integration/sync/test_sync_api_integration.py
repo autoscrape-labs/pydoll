@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from pydoll.browser.options import ChromiumOptions
+from pydoll.exceptions import WebSocketConnectionClosed
 from pydoll.playwright.sync_api import Page, TimeoutError, sync_playwright
 from pydoll.protocol.page.events import PageEvent
 from pydoll.sync import Chrome, DownloadHandle, SyncError, Tab, WebElement
@@ -27,6 +28,13 @@ def options():
     instance.add_argument('--no-sandbox')
     instance.add_argument('--disable-gpu')
     return instance
+
+
+def test_wait_disconnected_returns_the_reason_after_shutdown(options):
+    with Chrome(options=options) as browser:
+        tab = browser.start()
+        tab.title()
+    assert isinstance(tab.wait_disconnected(), WebSocketConnectionClosed)
 
 
 class TestPydollSync:
