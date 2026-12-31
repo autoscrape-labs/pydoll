@@ -5,8 +5,10 @@ It allows making HTTP requests using the browser's fetch API.
 
 from __future__ import annotations
 
+import base64
 import json as jsonlib
 import logging
+import mimetypes
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any, Callable, cast
@@ -29,6 +31,9 @@ from pydoll.protocol.network.events import (
 from pydoll.protocol.network.types import CookieParam, ResourceType
 
 logger = logging.getLogger(__name__)
+
+_FILE_TUPLE_NO_MIME = 2
+_FILE_TUPLE_WITH_MIME = 3
 
 RequestReceivedEvent = ResponseReceivedEvent | ResponseReceivedExtraInfoEvent
 RequestSentEvent = RequestWillBeSentEvent | RequestWillBeSentExtraInfoEvent
@@ -91,6 +96,7 @@ class Request:
         data: dict | list | tuple | str | bytes | None = None,
         json: dict[str, Any] | None = None,
         headers: list[HeaderEntry] | None = None,
+        files: dict[str, bytes | tuple] | list[tuple[str, bytes | tuple]] | None = None,
         **kwargs,
     ) -> Response:
         """Execute an HTTP request in the browser's JavaScript context.
@@ -105,14 +111,26 @@ class Request:
             params: Query parameters to append to the URL. These are URL-encoded
                 and merged with any existing query string in the URL.
             data: Request body data. Behavior depends on type:
-                - dict/list/tuple: URL-encoded as form data (application/x-www-form-urlencoded)
-                - str/bytes: Sent as-is with no Content-Type modification
+                - dict/list/tuple: URL-encoded as form data (application/x-www-form-urlencoded),
+                  or text fields in multipart FormData when ``files`` is also given.
+                - str/bytes: Sent as-is with no Content-Type modification.
+                  Cannot be combined with ``files``.
                 Mutually exclusive with 'json' parameter.
             json: Data to be JSON-serialized as request body. Automatically sets
-                Content-Type to application/json. Mutually exclusive with 'data'.
+                Content-Type to application/json. Mutually exclusive with 'data' and 'files'.
             headers: Additional headers to include. These are ADDED to browser's
                 automatic headers, not replacements.
                 Format: [{'name': 'X-Custom', 'value': 'value'}]
+            files: Files to upload as multipart/form-data. Accepts a dict or a
+                list of ``(field_name, value)`` pairs (a list allows repeated
+                field names). Each value may be:
+                - ``bytes``: raw file bytes, sent as a Blob (the browser names it "blob").
+                - ``(filename, bytes)``: File with the given name; MIME type is
+                  guessed from the filename.
+                - ``(filename, bytes, content_type)``: File with explicit MIME type.
+                Text fields from ``data`` (dict or list of pairs) are merged into the
+                same FormData. Any Content-Type in ``headers`` is ignored.
+                Mutually exclusive with 'json'.
             **kwargs: Additional fetch API options (e.g., credentials, mode, cache).
 
         Returns:
@@ -121,21 +139,29 @@ class Request:
 
         Raises:
             HTTPError: If the request execution fails or network error occurs.
+            ValueError: If incompatible parameters are combined.
 
         Note:
             - Browser cookies are automatically included
             - CORS policies are enforced by the browser
             - Authentication headers are preserved from browser session
         """
+        files = files or None  # empty files means no upload, like requests
+        if files is not None and json is not None:
+            raise ValueError("'json' and 'files' are mutually exclusive")
+        if files is not None and data is not None and not isinstance(data, (dict, list, tuple)):
+            raise ValueError("'data' must be a dict/list/tuple when combined with 'files'")
+
         final_url = self._build_url_with_params(url, params)
-        options = self._build_request_options(method, headers, json, data, **kwargs)
         logger.info(f'Executing request: method={method.upper()}, url={final_url}')
         logger.debug(
             f'Executing request: method={method.upper()}, url={final_url}, '
-            f'headers={bool(headers)}, json={json is not None}, data={data is not None}'
+            f'headers={bool(headers)}, json={json is not None}, '
+            f'data={data is not None}, files={files is not None}'
         )
+        options, form = self._prepare_fetch(method, headers, json, data, files, **kwargs)
         try:
-            result = await self._execute_fetch_request(final_url, options)
+            result = await self._execute_fetch_request(final_url, options, form)
         except Exception as exc:
             logger.error(f'Request failed: {exc}')
             raise HTTPError(f'Request failed: {str(exc)}') from exc
@@ -173,60 +199,66 @@ class Request:
         url: str,
         data: dict | list | tuple | str | bytes | None = None,
         json: dict[str, Any] | None = None,
+        files: dict[str, bytes | tuple] | list[tuple[str, bytes | tuple]] | None = None,
         **kwargs,
     ) -> Response:
         """Execute a POST request for creating or submitting data.
 
         Args:
             url: Target URL for data submission.
-            data: Form data to submit (URL-encoded).
+            data: Form data to submit (URL-encoded), or text fields when ``files`` given.
             json: JSON data to submit.
+            files: Files to upload as multipart/form-data. See ``request()`` for format.
             **kwargs: Additional fetch options.
 
         Returns:
             Response object with server's response to the submission.
         """
-        return await self.request('POST', url, data=data, json=json, **kwargs)
+        return await self.request('POST', url, data=data, json=json, files=files, **kwargs)
 
     async def put(
         self,
         url: str,
         data: dict | list | tuple | str | bytes | None = None,
         json: dict[str, Any] | None = None,
+        files: dict[str, bytes | tuple] | list[tuple[str, bytes | tuple]] | None = None,
         **kwargs,
     ) -> Response:
         """Execute a PUT request for updating/replacing resources.
 
         Args:
             url: Target URL of resource to update.
-            data: Form data for the update.
+            data: Form data for the update, or text fields when ``files`` given.
             json: JSON data for the update.
+            files: Files to upload as multipart/form-data. See ``request()`` for format.
             **kwargs: Additional fetch options.
 
         Returns:
             Response object confirming the update operation.
         """
-        return await self.request('PUT', url, data=data, json=json, **kwargs)
+        return await self.request('PUT', url, data=data, json=json, files=files, **kwargs)
 
     async def patch(
         self,
         url: str,
         data: dict | list | tuple | str | bytes | None = None,
         json: dict[str, Any] | None = None,
+        files: dict[str, bytes | tuple] | list[tuple[str, bytes | tuple]] | None = None,
         **kwargs,
     ) -> Response:
         """Execute a PATCH request for partial resource updates.
 
         Args:
             url: Target URL of resource to partially update.
-            data: Form data with changes to apply.
+            data: Form data with changes to apply, or text fields when ``files`` given.
             json: JSON data with changes to apply.
+            files: Files to upload as multipart/form-data. See ``request()`` for format.
             **kwargs: Additional fetch options.
 
         Returns:
             Response object confirming the partial update.
         """
-        return await self.request('PATCH', url, data=data, json=json, **kwargs)
+        return await self.request('PATCH', url, data=data, json=json, files=files, **kwargs)
 
     async def delete(self, url: str, **kwargs) -> Response:
         """Execute a DELETE request for removing resources.
@@ -374,9 +406,111 @@ class Request:
             options['body'] = data
             logger.debug('Request data set as raw payload')
 
-    async def _execute_fetch_request(self, url: str, options: dict[str, Any]) -> EvaluateResponse:
+    def _prepare_fetch(
+        self,
+        method: str,
+        headers: list[HeaderEntry] | None,
+        json: dict[str, Any] | None,
+        data: dict | list | tuple | str | bytes | None,
+        files: dict[str, bytes | tuple] | list[tuple[str, bytes | tuple]] | None,
+        **kwargs,
+    ) -> tuple[dict[str, Any], dict[str, Any] | None]:
+        """Build fetch options and optional FormData description.
+
+        Returns:
+            A ``(options, form)`` pair.  ``form`` is ``None`` when no files are
+            being uploaded.  Raising here preserves the caller's original
+            exception type (e.g. ``TypeError`` from ``json.dumps``).
+        """
+        if files is None:
+            options = self._build_request_options(method, headers, json, data, **kwargs)
+            return options, None
+
+        # The browser must set Content-Type itself so it carries the multipart boundary.
+        headers = [h for h in headers or [] if h['name'].lower() != 'content-type']
+        options = self._build_request_options(method, headers, None, None, **kwargs)
+        # request() already rejected str/bytes data combined with files.
+        fields = self._build_form_fields(cast('dict | list | tuple | None', data))
+        form = {'fields': fields, 'files': self._encode_files(files)}
+        return options, form
+
+    @staticmethod
+    def _build_form_fields(data: dict | list | tuple | None) -> list[tuple[str, str]]:
+        """Expand data into FormData pairs, repeating the name for list values."""
+        pairs = data.items() if isinstance(data, dict) else data or []
+        # Mirror urlencode(), used for data without files: bytes are decoded, not repr'd.
+        return [
+            (name, item.decode() if isinstance(item, bytes) else str(item))
+            for name, value in pairs
+            for item in (value if isinstance(value, (list, tuple)) else [value])
+        ]
+
+    @staticmethod
+    def _encode_files(
+        files: dict[str, bytes | tuple] | list[tuple[str, bytes | tuple]],
+    ) -> list[list]:
+        """Encode files for the browser's FormData.
+
+        Accepts a dict **or** a list of ``(field_name, value)`` pairs (the
+        ``requests`` library accepts both).  Returns a JSON-safe list of
+        ``[field_name, {data, filename, type}]`` pairs so JavaScript can
+        iterate without ``Object.entries`` — which would drop ``__proto__``
+        and reorder integer-like keys.
+        """
+        items: list[tuple[str, bytes | tuple]] = (
+            list(files.items()) if isinstance(files, dict) else files
+        )
+        encoded: list[list] = []
+        for field_name, file_info in items:
+            filename: str | None = None
+            mime_type: str | None = None
+            if isinstance(file_info, (bytes, bytearray, memoryview)):
+                file_bytes = file_info
+            elif isinstance(file_info, tuple):
+                if len(file_info) == _FILE_TUPLE_NO_MIME:
+                    filename, file_bytes = file_info
+                elif len(file_info) == _FILE_TUPLE_WITH_MIME:
+                    filename, file_bytes, mime_type = file_info
+                else:
+                    raise ValueError(
+                        f"File tuple for field '{field_name}' must have 2 or 3 elements: "
+                        '(filename, bytes) or (filename, bytes, content_type)'
+                    )
+                if filename is not None and not isinstance(filename, str):
+                    raise TypeError(
+                        f"Filename for field '{field_name}' must be str or None, "
+                        f'got {type(filename).__name__}'
+                    )
+                if not isinstance(file_bytes, (bytes, bytearray, memoryview)):
+                    raise TypeError(
+                        f"File content for field '{field_name}' must be bytes-like, "
+                        f'got {type(file_bytes).__name__}'
+                    )
+            else:
+                raise ValueError(
+                    f"Invalid file value for field '{field_name}': expected bytes or tuple"
+                )
+            if not mime_type and filename is not None:
+                mime_type = mimetypes.guess_type(filename)[0]
+            encoded.append([
+                field_name,
+                {
+                    'data': base64.b64encode(bytes(file_bytes)).decode('ascii'),
+                    'filename': filename,
+                    'type': mime_type or 'application/octet-stream',
+                },
+            ])
+        return encoded
+
+    async def _execute_fetch_request(
+        self, url: str, options: dict[str, Any], form: dict[str, Any] | None = None
+    ) -> EvaluateResponse:
         """Execute the fetch request using browser's runtime."""
-        script = Scripts.MAKE_REQUEST.format(url=jsonlib.dumps(url), options=jsonlib.dumps(options))
+        script = Scripts.MAKE_REQUEST.format(
+            url=jsonlib.dumps(url),
+            options=jsonlib.dumps(options),
+            form=jsonlib.dumps(form),
+        )
         await self._register_callbacks()
         logger.debug('Registered network callbacks and executing fetch via Runtime.evaluate')
 

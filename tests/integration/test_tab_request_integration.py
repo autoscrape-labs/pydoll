@@ -31,6 +31,60 @@ PNG_1PX = bytes(
 )
 
 
+def _parse_multipart(handler: BaseHTTPRequestHandler) -> list[dict]:
+    """Parse a multipart/form-data request body without using the deprecated cgi module."""
+    content_type = handler.headers.get('Content-Type', '')
+    boundary = None
+    for part in content_type.split(';'):
+        part = part.strip()
+        if part.startswith('boundary='):
+            boundary = part[9:].strip()
+            break
+    if not boundary:
+        return []
+
+    length = int(handler.headers.get('Content-Length', 0))
+    body = handler.rfile.read(length) if length else b''
+
+    boundary_bytes = b'--' + boundary.encode()
+    parts = []
+    for section in body.split(boundary_bytes)[1:]:
+        if section.startswith(b'--'):
+            break
+        if section.startswith(b'\r\n'):
+            section = section[2:]
+        if b'\r\n\r\n' not in section:
+            continue
+        header_raw, body_part = section.split(b'\r\n\r\n', 1)
+        if body_part.endswith(b'\r\n'):
+            body_part = body_part[:-2]
+
+        headers: dict[str, str] = {}
+        for line in header_raw.decode('utf-8', errors='replace').split('\r\n'):
+            if ':' in line:
+                k, v = line.split(':', 1)
+                headers[k.strip().lower()] = v.strip()
+
+        name = None
+        filename = None
+        for item in headers.get('content-disposition', '').split(';'):
+            item = item.strip()
+            if item.startswith('name='):
+                name = item[5:].strip('"')
+            elif item.startswith('filename='):
+                filename = item[9:].strip('"')
+
+        parts.append({
+            'name': name,
+            'filename': filename,
+            'content_type': headers.get('content-type', 'text/plain'),
+            'size': len(body_part),
+            'value': body_part.decode('utf-8', errors='replace') if filename is None else None,
+            'bytes': list(body_part) if filename is not None else None,
+        })
+    return parts
+
+
 def _find_free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.bind(('127.0.0.1', 0))
@@ -118,18 +172,29 @@ class _RequestHandler(BaseHTTPRequestHandler):
                     }
                 ),
             )
+        elif self.path == '/upload':
+            parts = _parse_multipart(self)
+            self._respond(200, 'application/json', json.dumps({'parts': parts}))
         else:
             self._respond(404, 'text/plain', 'not found')
 
     def do_PUT(self):
-        body = _read_body(self).decode()
-        payload = json.loads(body) if body else None
-        self._respond(200, 'application/json', json.dumps({'put': payload}))
+        if self.path == '/upload':
+            parts = _parse_multipart(self)
+            self._respond(200, 'application/json', json.dumps({'parts': parts}))
+        else:
+            body = _read_body(self).decode()
+            payload = json.loads(body) if body else None
+            self._respond(200, 'application/json', json.dumps({'put': payload}))
 
     def do_PATCH(self):
-        body = _read_body(self).decode()
-        payload = json.loads(body) if body else None
-        self._respond(200, 'application/json', json.dumps({'patch': payload}))
+        if self.path == '/upload':
+            parts = _parse_multipart(self)
+            self._respond(200, 'application/json', json.dumps({'parts': parts}))
+        else:
+            body = _read_body(self).decode()
+            payload = json.loads(body) if body else None
+            self._respond(200, 'application/json', json.dumps({'patch': payload}))
 
     def do_DELETE(self):
         self._respond(200, 'application/json', json.dumps({'deleted': self.path}))
@@ -405,3 +470,195 @@ async def test_record_captures_request_as_har(request_tab):
 def test_response_text_lazy_decodes_from_content_when_text_empty():
     response = Response(status_code=200, content=b'lazy-bytes', text='')
     assert response.text == 'lazy-bytes'
+
+
+# ---------------------------------------------------------------------------
+# FormData / Blob / File upload tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_post_files_bytes_sent_as_blob(request_tab):
+    tab, base = request_tab
+    data = b'\x00\x01\x02\x03'
+    response = await tab.request.post(f'{base}/upload', files={'payload': data})
+    assert response.status_code == 200
+    parts = {p['name']: p for p in response.json()['parts']}
+    assert 'payload' in parts
+    assert parts['payload']['filename'] == 'blob'
+    assert parts['payload']['size'] == len(data)
+
+
+@pytest.mark.asyncio
+async def test_post_files_tuple_with_filename(request_tab):
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload', files={'img': ('photo.png', PNG_1PX)}
+    )
+    assert response.status_code == 200
+    parts = {p['name']: p for p in response.json()['parts']}
+    assert parts['img']['filename'] == 'photo.png'
+    assert parts['img']['size'] == len(PNG_1PX)
+
+
+@pytest.mark.asyncio
+async def test_post_files_tuple_with_explicit_mime(request_tab):
+    tab, base = request_tab
+    csv_bytes = b'a,b\n1,2\n'
+    response = await tab.request.post(
+        f'{base}/upload', files={'report': ('data.csv', csv_bytes, 'text/csv')}
+    )
+    assert response.status_code == 200
+    parts = {p['name']: p for p in response.json()['parts']}
+    assert parts['report']['filename'] == 'data.csv'
+    assert parts['report']['size'] == len(csv_bytes)
+
+
+@pytest.mark.asyncio
+async def test_post_files_multiple_fields(request_tab):
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload',
+        files={
+            'first': b'bytes-first',
+            'second': ('second.txt', b'bytes-second'),
+        },
+    )
+    assert response.status_code == 200
+    names = {p['name'] for p in response.json()['parts']}
+    assert {'first', 'second'} <= names
+
+
+@pytest.mark.asyncio
+async def test_post_files_with_text_data_fields(request_tab):
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload',
+        data={'username': 'ada', 'role': 'admin'},
+        files={'avatar': ('avatar.png', PNG_1PX, 'image/png')},
+    )
+    assert response.status_code == 200
+    parts = {p['name']: p for p in response.json()['parts']}
+    assert parts['username']['value'] == 'ada'
+    assert parts['role']['value'] == 'admin'
+    assert parts['avatar']['filename'] == 'avatar.png'
+
+
+@pytest.mark.asyncio
+async def test_put_files_upload(request_tab):
+    tab, base = request_tab
+    response = await tab.request.put(
+        f'{base}/upload', files={'doc': ('report.pdf', b'%PDF-1.4', 'application/pdf')}
+    )
+    assert response.status_code == 200
+    parts = {p['name']: p for p in response.json()['parts']}
+    assert parts['doc']['filename'] == 'report.pdf'
+
+
+@pytest.mark.asyncio
+async def test_post_files_ignores_user_content_type(request_tab):
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload',
+        files={'f': ('a.txt', b'abc')},
+        headers=[{'name': 'content-type', 'value': 'multipart/form-data'}],
+    )
+    parts = {p['name']: p for p in response.json()['parts']}
+    assert parts['f']['size'] == 3
+
+
+@pytest.mark.asyncio
+async def test_post_files_repeats_list_data_fields(request_tab):
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload', data={'tag': ['a', 'b']}, files={'f': ('a.txt', b'abc')}
+    )
+    values = [p['value'] for p in response.json()['parts'] if p['name'] == 'tag']
+    assert values == ['a', 'b']
+
+
+@pytest.mark.asyncio
+async def test_patch_files_upload(request_tab):
+    tab, base = request_tab
+    response = await tab.request.patch(
+        f'{base}/upload', files={'doc': ('notes.md', b'# Hello', 'text/markdown')}
+    )
+    assert response.status_code == 200
+    parts = {p['name']: p for p in response.json()['parts']}
+    assert parts['doc']['filename'] == 'notes.md'
+
+
+@pytest.mark.asyncio
+async def test_post_files_binary_integrity(request_tab):
+    """Uploaded binary data must arrive byte-for-byte identical."""
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload', files={'img': ('pixel.png', PNG_1PX, 'image/png')}
+    )
+    parts = {p['name']: p for p in response.json()['parts']}
+    received = bytes(parts['img']['bytes'])
+    assert received == PNG_1PX
+
+
+@pytest.mark.asyncio
+async def test_post_files_dunder_proto_field_name(request_tab):
+    """__proto__ must arrive as a normal field name, not be swallowed by JS."""
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload', files={'__proto__': b'safe'}
+    )
+    names = [p['name'] for p in response.json()['parts']]
+    assert '__proto__' in names
+
+
+@pytest.mark.asyncio
+async def test_post_files_repeated_field_names(request_tab):
+    """Multiple files under the same field name via list-of-pairs."""
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload',
+        files=[('doc', ('a.txt', b'aaa')), ('doc', ('b.txt', b'bbb'))],
+    )
+    doc_parts = [p for p in response.json()['parts'] if p['name'] == 'doc']
+    assert len(doc_parts) == 2
+    filenames = {p['filename'] for p in doc_parts}
+    assert filenames == {'a.txt', 'b.txt'}
+
+
+@pytest.mark.asyncio
+async def test_post_files_inferred_mime_from_filename(request_tab):
+    """MIME type guessed from filename must be set on the uploaded part."""
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload', files={'img': ('photo.png', PNG_1PX)}
+    )
+    parts = {p['name']: p for p in response.json()['parts']}
+    assert parts['img']['content_type'] == 'image/png'
+
+
+@pytest.mark.asyncio
+async def test_post_files_explicit_mime_overrides(request_tab):
+    tab, base = request_tab
+    response = await tab.request.post(
+        f'{base}/upload',
+        files={'data': ('report.csv', b'a,b\n1,2\n', 'text/csv')},
+    )
+    parts = {p['name']: p for p in response.json()['parts']}
+    assert parts['data']['content_type'] == 'text/csv'
+
+
+@pytest.mark.asyncio
+async def test_post_empty_files_dict_sends_empty_form(request_tab):
+    tab, base = request_tab
+    response = await tab.request.post(f'{base}/upload', files={})
+    assert response.status_code == 200
+    parts = response.json()['parts']
+    assert parts == []
+
+
+@pytest.mark.asyncio
+async def test_non_serializable_json_preserves_exception_type(request_tab):
+    """TypeError from json.dumps must not be wrapped in HTTPError."""
+    tab, base = request_tab
+    with pytest.raises(TypeError):
+        await tab.request.post(f'{base}/echo', json={'bad': object()})
